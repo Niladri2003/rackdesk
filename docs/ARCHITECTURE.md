@@ -6,9 +6,10 @@
 | `crates/rd-api` | Rust | The API contract. Types are exported to `web/src/api/generated/*.ts` by ts-rs |
 | `crates/rd-fs` | Rust | All file access, confined beneath one root (cap-std) |
 | `crates/rd-auth` | Rust | Accounts: initial password, argon2id, credential store, sessions in memory, limit on password guessing |
+| `crates/rd-services` | Rust (no async) | Reads the systemd service units by running `systemctl` |
 | `crates/rackdeskd` | Rust (tokio + axum) | The server: HTTP API, WebSockets (terminal from M6), embedded UI |
-| `crates/rd-helper-proto` | Rust | The messages between the server and the helper, and their framing |
-| `crates/rackdesk-helper` | Rust (no async) | Small root program for a fixed list of actions: stat, chmod, chown, read. From M6 it also starts the terminal's shell as a configured Linux user |
+| `crates/rd-root-proto` | Rust | The messages between the server and the root program, and their framing |
+| `crates/rackdesk-root` | Rust (no async) | Small root program for a fixed list of actions: stat, chmod, chown, read. From M6 it also starts the terminal's shell as a configured Linux user |
 | `web/` | React + TypeScript + Vite | The desktop shell and the built-in apps |
 
 ## Request flow
@@ -20,10 +21,11 @@ rackdeskd (user "rackdesk", unprivileged from M5)
    ├── CSRF check on every state-changing request
    ├── auth: session cookie -> account. Every API route outside `/session` needs a session
    ├── rd-fs::Root ──► files beneath the configured root
+   ├── rd-services ──► `systemctl`, read only, while a Services window asks
    ├── app runner (v2+) ──► terminal programs, local web UIs, GUI apps
    │  unix socket, SO_PEERCRED (M5)
    ▼
-rackdesk-helper (root): chmod/chown, privileged reads, services. An allowlist, nothing else
+rackdesk-root (root): chmod/chown, privileged reads, services. An allowlist, nothing else
 ```
 
 ## UI: windows are generic
@@ -54,35 +56,50 @@ Data read from `localStorage` is treated as untrusted: every field is checked an
 The app runner (v2) is one supervisor. It starts an app when its window opens and stops it when the window closes, with cgroup limits per app. It's built so it can later use the namespace and cgroup work from `~/projects/sandbox`.
 
 ## Data layout (production)
+Paths are those of `install.sh`. The `.deb` and `.rpm` packages use `/usr/bin` and `/usr/lib/systemd/system`.
 ```text
-/usr/bin/rackdeskd                    the binary, with the UI embedded
-/var/lib/rackdesk/credentials.json    0600, argon2id hashes only
-/var/lib/rackdesk/tls/                the self-signed certificate (cert.pem) and its key (key.pem, 0600)
-<target folder>/.rd-upload-*.part     an upload in progress. In the target folder, so the final rename is on 1 disk
-~/.local/share/Trash/                 the trash (freedesktop layout). `<files root>/.Trash-<uid>` if the home folder is outside the files root
-/var/lib/rackdesk/audit.log           0600, 1 JSON line per change
-/usr/bin/rackdesk-helper              the root helper
-/run/rackdesk/helper.sock             0600, owned by the rackdesk user. The helper listens here
-/etc/rackdesk/config.toml             M7
+/usr/local/bin/rackdeskd                   the server, with the UI embedded
+/usr/local/bin/rackdesk-root             the root program
+/usr/local/sbin/rackdesk-uninstall         removes everything on this list
+/etc/systemd/system/rackdeskd.service      the unit of the server
+/etc/systemd/system/rackdesk-root.service  the unit of the root program. Not enabled by default
+/etc/rackdesk/rackdesk.env                 the settings, as environment variables. Both units read it
+/var/lib/rackdesk/                         0700, owned by the service user: the data folder
+/var/lib/rackdesk/version                  the layout version of the data folder
+/var/lib/rackdesk/credentials.json         0600, argon2id hashes only
+/var/lib/rackdesk/tls/                     the self-signed certificate (cert.pem) and its key (key.pem, 0600)
+/var/lib/rackdesk/audit.log                0600, 1 JSON line per change
+/run/rackdesk/root.sock                  0600, owned by the service user. The root program listens here
+<target folder>/.rd-upload-*.part          an upload in progress. In the target folder, so the final rename is on 1 disk
+~/.local/share/Trash/                      the trash (freedesktop layout). `<files root>/.Trash-<uid>` if the home folder is outside the files root
 ```
 
 ## Users and rights (production)
-| Program | Runs as | Started with |
+| Program | Runs as | Started by |
 |---|---|---|
-| `rackdeskd` | `rackdesk`, a user with no special rights | `--helper-socket /run/rackdesk/helper.sock` |
-| `rackdesk-helper` | `root` | `--socket /run/rackdesk/helper.sock --allow-uid <id of rackdesk> --files-root <folder> --shell-user <user>` |
-| A terminal shell | The user from `--shell-user` | Started by the helper with `runuser -l`, when the server runs with `--terminal helper` |
+| `rackdeskd` | `rackdesk`, a system user with no special rights, no shell and no home folder. Or the user given to the installer with `--user` | `rackdeskd.service`, with the limits listed in the unit file |
+| `rackdesk-root` | `root` | `rackdesk-root.service`, only after `--with-root` or `--shell-user` |
+| A terminal shell | The user from `RACKDESK_SHELL_USER` | The root program, with `runuser -l`, when the server runs with `RACKDESK_TERMINAL=as-user` |
 
-- The helper is optional. Without `--helper-socket`, the server does nothing as root, and a change that the system refuses stays refused.
-- The 2 programs can have different files roots. The helper's root should be the smallest folder that the admin needs.
-- The systemd units, the user account and the install script are M7.
+- The root program is optional. Without it, the server does nothing as root, and a change that the system refuses stays refused.
+- As `rackdesk`, the file browser can read what every user can read and change only what that user may change. `--user <name>` gives it the rights of an existing user instead.
+- The 2 programs can have different files roots. The root program's root should be the smallest folder that the admin needs.
 
-## Choices (see docs/adr)
+## Install, update and release
+- `install.sh` downloads the archive for the processor, checks the signed list of checksums, installs the files above, creates the account with `rackdeskd init` and starts the service. A second run updates the programs and keeps the settings and the data.
+- At start, `rackdeskd` brings the data folder to its current layout (`datadir.rs`). A folder from a newer release is refused.
+- The programs are linked statically against musl, for x86_64 and aarch64. They need no library from the system.
+- A version tag starts the `release` workflow. It builds, signs and creates a draft release.
+- `rackdeskd --demo` runs with sample files in a temporary folder, for trying it without an install.
+
+## Choices
 - 0001: Rust (axum) for the server, React + TypeScript for the UI, and one binary.
 - 0002: cap-std for all file access.
 - 0003: random initial password, never a default one.
 - 0004: sessions are kept in memory, not on disk.
 - 0005: plain CSS with design tokens, no CSS framework.
+- 0006: releases are signed with an ECDSA key and checked with openssl.
+- 0007: services are read by running `systemctl`, not over D-Bus.
 
 ## Keeping it light
 - One process at idle. The UI is static files served from memory.

@@ -8,6 +8,8 @@ export interface ShellApi {
   /** Opens an app, or focuses its window if it allows only one. */
   openApp: (app: AppId, params?: Record<string, string>) => void
   signOut: () => void
+  /** Call when the account of the session changed, for example its name. */
+  sessionChanged: (session: SessionInfo) => void
   /** Call when a request fails with `unauthorized`. */
   sessionEnded: () => void
 }

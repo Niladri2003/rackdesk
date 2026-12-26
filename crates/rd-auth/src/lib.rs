@@ -19,6 +19,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const ADMIN_USER: &str = "admin";
+/// The longest username. Linux has the same limit.
+pub const MAX_USERNAME_LEN: usize = 32;
 /// Characters for generated passwords: no 0/O, 1/l/I, so it's easy to read off a terminal.
 const ALPHABET: &[u8] = b"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /// 20 characters from 56 symbols is about 116 bits of entropy.
@@ -101,6 +103,10 @@ pub enum AuthError {
     PasswordTooLong,
     #[error("this password is on the list of common passwords")]
     CommonPassword,
+    #[error(
+        "a username has 1 to {MAX_USERNAME_LEN} characters: a-z, 0-9, dot, hyphen and underscore, and it starts with a letter"
+    )]
+    BadUsername,
     #[error("credential store: {0}")]
     Store(String),
     #[error("randomness unavailable: {0}")]
@@ -159,10 +165,15 @@ impl CredentialStore {
 
     /// Replaces the admin password with a fresh random one, which must be
     /// changed at the next sign-in. Used on first start and for recovery.
+    /// A username that the admin chose is kept.
     pub fn reset(&self) -> Result<(Credentials, InitialPassword), AuthError> {
         let password = generate_password()?;
+        let username = match self.load() {
+            Ok(Some(old)) if check_username(&old.username).is_ok() => old.username,
+            _ => ADMIN_USER.into(),
+        };
         let creds = Credentials {
-            username: ADMIN_USER.into(),
+            username,
             password_hash: hash_password(&password)?,
             must_change_password: true,
         };
@@ -201,6 +212,23 @@ impl CredentialStore {
             let _ = fs::remove_file(&tmp);
             AuthError::Store(e.to_string())
         })
+    }
+}
+
+/// Checks a username chosen by a person: 1 to [`MAX_USERNAME_LEN`] characters
+/// from a-z, 0-9, `.`, `-` and `_`, and the first one is a letter. The name
+/// is shown in the UI and written to the audit log, so it has no spaces and
+/// no characters that need escaping.
+pub fn check_username(username: &str) -> Result<(), AuthError> {
+    let allowed = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(&c);
+    let bytes = username.as_bytes();
+    let ok = bytes.len() <= MAX_USERNAME_LEN
+        && bytes.first().is_some_and(u8::is_ascii_lowercase)
+        && bytes.iter().all(|c| allowed(*c));
+    if ok {
+        Ok(())
+    } else {
+        Err(AuthError::BadUsername)
     }
 }
 
@@ -410,5 +438,37 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn usernames_are_checked() {
+        for good in ["admin", "a", "niladri", "ops-1", "j.doe_2", &"a".repeat(32)] {
+            assert!(check_username(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "Admin",
+            "1admin",
+            "-admin",
+            "two words",
+            "a/b",
+            "a\nb",
+            "caf\u{e9}",
+            &"a".repeat(33),
+        ] {
+            assert!(check_username(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_reset_keeps_the_chosen_username() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CredentialStore::new(dir.path());
+        let (mut creds, _) = store.load_or_init().unwrap();
+        creds.username = "niladri".into();
+        store.save(&creds).unwrap();
+        let (reset, _) = store.reset().unwrap();
+        assert_eq!(reset.username, "niladri");
+        assert!(reset.must_change_password);
     }
 }

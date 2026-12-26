@@ -45,7 +45,15 @@ Not a vulnerability:
 
 ## How RackDesk is built to be safe
 
-The threat model and every control, with the test that covers it, are in `docs/security/SECURITY.md`.
+- **No default password.** A random password is made on first start and must be changed at the first sign-in. Passwords are stored as argon2id hashes.
+- **Limits on password guessing**, per address and per account.
+- **Sessions** are random 256-bit ids in an `HttpOnly`, `SameSite=Strict` cookie, with idle and absolute timeouts.
+- **Every state-changing request** is checked for its origin (CSRF).
+- **All file access is confined** beneath one folder. `..` and symlinks can't leave it.
+- **The server listens on this machine only** unless the admin chooses another address. On any other address it uses HTTPS.
+- **The server runs as a user with no special rights.** Actions that need root go to a small, optional program with a fixed list of actions.
+- **Every change is written to an audit log.**
+- **Releases are signed.** The installer checks the signature before it installs anything.
 
 ## Check a release yourself
 

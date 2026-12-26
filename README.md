@@ -10,7 +10,7 @@
 A desktop for your Linux server, in the browser. Install one small program, open it in a browser, sign in, and manage the server with windows and apps instead of SSH. The first apps are a file browser and a terminal. Later: services, logs, a system monitor, containers, an app store that adapts to what the server can run, and stock GUI apps streamed into windows.
 
 - Light: one program with the UI inside it. Measured numbers are below.
-- Secure by default: random first password, this machine only unless you choose another address, all file access confined (see `docs/security/SECURITY.md`).
+- Secure by default: random first password, this machine only unless you choose another address, all file access confined.
 - Access it however you like: SSH forward, VPN, reverse proxy, a tunnel or the local network.
 - Open source, Apache-2.0. No account, no telemetry, no update check.
 
@@ -71,9 +71,7 @@ Settings are in `/etc/rackdesk/rackdesk.env`. After a change: `sudo systemctl re
 |---|---|
 | `docs/ROADMAP.md` | Versions and milestones |
 | `docs/ARCHITECTURE.md` | How the pieces fit |
-| `docs/security/SECURITY.md` | Threats and controls |
 | `docs/DEV-SETUP.md` | Running it locally |
-| `docs/design/CLAUDE-DESIGN-PROMPT.md` | The UI design brief |
 | `SECURITY.md` | How to report a vulnerability |
 | `CONTRIBUTING.md` | Setup, checks and rules for a change |
 | `CHANGELOG.md` | What changed in each release |

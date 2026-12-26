@@ -1161,6 +1161,7 @@ dependencies = [
  "rd-auth",
  "rd-fs",
  "rd-root-proto",
+ "rd-services",
  "rust-embed",
  "rustix",
  "rustls-pki-types",
@@ -1267,6 +1268,14 @@ version = "0.0.1"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "rd-services"
+version = "0.0.1"
+dependencies = [
+ "rd-api",
  "thiserror",
 ]
 

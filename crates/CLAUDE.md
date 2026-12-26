@@ -11,6 +11,7 @@ Dependencies point one way. `rackdeskd` depends on `rd-fs` and `rd-auth`. Those 
 | `rd-fs` | Every operation on user files, as a method on `Root` | HTTP types, auth |
 | `rd-auth` | Passwords, the credential store, sessions (`session`), the limit on password guessing (`limiter`) | HTTP types, file browsing |
 | `rd-root-proto` | The `Request` and `Response` of the root program, and the frame format | Anything that touches files |
+| `rd-services` | Reading systemd units: the `systemctl` call, its parsers, the unit name check, the sample units | Anything that changes a service, HTTP types |
 | `rackdesk-root` | The root program: the socket, the check of the caller, and `handle()` | Async code, HTTP, new actions without a security plan row |
 | `rackdeskd` | Routes, extractors, middleware, start-up, config | Path handling, password handling |
 
@@ -63,6 +64,12 @@ A new area of work (terminal, services, protocol of the root program) gets its o
 - A new way for a session to end must call `state.terminals().stop(...)`, as sign-out and the password change do.
 - A WebSocket route checks the origin itself with `csrf::same_origin`. The CSRF layer covers POST, PUT, PATCH and DELETE only.
 - A test that needs a WebSocket binds a real socket. See `listen()` and `open()` in `tests/common/mod.rs`.
+
+## Services
+- `rd-services` is the only place that starts `systemctl`. Arguments are fixed. A unit name from a request goes through `check_name` and comes after `--`.
+- A parser takes text and does no I/O, so its test runs on any machine. Put real output of `systemctl` in the test.
+- Demo mode uses `Source::Sample`. It must never start a program of the machine.
+- A read runs in `spawn_blocking` behind `state.services_permit()`.
 
 ## The data folder
 - A change to the layout of the data folder (a new file format, a renamed file) is a new step in `MIGRATIONS` in `crates/rackdeskd/src/datadir.rs`, with a test. A step must be safe to run again after it failed half way.

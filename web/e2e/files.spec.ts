@@ -52,7 +52,8 @@ test('folders open by double click, and back, forward and up move between them',
 test('a folder with thousands of files draws only the visible rows', async ({ page }) => {
   const win = await openFiles(page)
   await win.getByRole('option', { name: 'big' }).dblclick()
-  await expect(win.getByRole('status')).toHaveText(`${BIG_FOLDER_SIZE.toLocaleString('en')} items`)
+  // While the folder loads, the window also has a "Loading..." status.
+  await expect(win.getByRole('status').filter({ hasText: 'items' })).toHaveText(`${BIG_FOLDER_SIZE.toLocaleString('en')} items`)
   expect(await win.locator('.files-row').count()).toBeLessThan(80)
 
   // The End key jumps to the last file. Its page is loaded on demand.

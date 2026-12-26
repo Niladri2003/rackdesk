@@ -57,6 +57,7 @@ pub async fn server_from(edit: impl FnOnce(&mut Config)) -> Server {
         // space without reaching this limit first.
         max_upload_bytes: u64::MAX / 4,
         root_socket: None,
+        services: rd_services::Source::Sample,
         terminal: rackdeskd::term::TermMode::Off,
         https: false,
         behind_proxy: false,

@@ -44,6 +44,9 @@
   --motion-fast: 120ms ease-out;
   --motion-base: 160ms ease-out;
   --motion-window: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The wall of the sign-in pages: fine noise, lit from the top left. A flat
+     part is mid grey, so soft-light leaves the wall tone there. */
+  --paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeDiffuseLighting lighting-color='%23fff' surfaceScale='.7' diffuseConstant='1'%3E%3CfeDistantLight azimuth='225' elevation='30'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -243,7 +246,10 @@ p {
 .input-wrap .icon-btn {
   position: absolute;
   right: 4px;
-  top: 4px;
+  /* In the middle of the field, for every field height. */
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
   width: 28px;
 }
 

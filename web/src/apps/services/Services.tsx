@@ -1,0 +1,211 @@
+// The Services app: the systemd service units of the server, failed ones
+// first. The list is read when the window opens and when the user asks for a
+// refresh. Nothing reloads it by itself.
+import { CircleAlert, RefreshCw, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, ApiFailure } from '../../api/client'
+import type { ServiceDetails } from '../../api/generated/ServiceDetails'
+import type { ServiceList } from '../../api/generated/ServiceList'
+import { errorText, t } from '../../i18n'
+import { useShell } from '../../shell/context'
+import { formatSize } from '../files/paths'
+import type { AppProps } from '../registry'
+
+const s = t.services
+const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+/** Loads a value from the server again each time `version` or `key` changes. */
+function useLoaded<T>(load: () => Promise<T>, key: string, version: number) {
+  const { sessionEnded } = useShell()
+  const [loaded, setLoaded] = useState<{ key: string; value: T } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const loadRef = useRef(load)
+  useEffect(() => {
+    loadRef.current = load
+  })
+  useEffect(() => {
+    let live = true
+    loadRef.current().then(
+      (value) => {
+        if (!live) return
+        setLoaded({ key, value })
+        setError(null)
+      },
+      (e: unknown) => {
+        if (!live) return
+        if (e instanceof ApiFailure && e.code === 'unauthorized') sessionEnded()
+        else setError(errorText(e))
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [key, version, sessionEnded])
+  // A value that was loaded for another key is not shown.
+  return { value: loaded?.key === key ? loaded.value : null, error }
+}
+
+export function Services({ params, setParams }: AppProps) {
+  const [filter, setFilter] = useState('')
+  const [onlyFailed, setOnlyFailed] = useState(false)
+  const [version, setVersion] = useState(0)
+  const refresh = useCallback(() => setVersion((v) => v + 1), [])
+  const { value: list, error } = useLoaded<ServiceList>(api.services.list, '', version)
+  // Params are merged, so an empty text means that no unit is selected.
+  const selected = params.unit ?? ''
+
+  // A unit opened from the search can be far down the list.
+  const selectedRow = useRef<HTMLTableRowElement | null>(null)
+  const listed = list !== null
+  useEffect(() => {
+    if (listed) selectedRow.current?.scrollIntoView({ block: 'nearest' })
+  }, [selected, listed])
+
+  const needle = filter.trim().toLowerCase()
+  const units = list?.units ?? []
+  const shown = units.filter(
+    (u) => (!onlyFailed || u.state === 'failed') && (!needle || `${u.name} ${u.description}`.toLowerCase().includes(needle)),
+  )
+  const failed = units.filter((u) => u.state === 'failed').length
+
+  return (
+    <div className="svc">
+      <div className="svc-main">
+        <div className="svc-bar">
+          <input
+            className="input"
+            type="search"
+            aria-label={s.filter}
+            placeholder={s.filter}
+            spellCheck={false}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <label className="svc-check">
+            <input type="checkbox" checked={onlyFailed} onChange={(e) => setOnlyFailed(e.target.checked)} />
+            {s.onlyFailed}
+          </label>
+          <button type="button" className="btn" onClick={refresh}>
+            <RefreshCw size={14} aria-hidden="true" />
+            {s.refresh}
+          </button>
+        </div>
+        {list?.sample && <p className="svc-note">{s.sample}</p>}
+        {error && (
+          <div className="alert" role="alert">
+            <CircleAlert size={15} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+        {list === null ? (
+          !error && (
+            <p className="muted" role="status">
+              {t.common.connecting}
+            </p>
+          )
+        ) : shown.length === 0 ? (
+          <p className="muted">{units.length ? s.noMatch : s.empty}</p>
+        ) : (
+          <div className="svc-scroll" tabIndex={0} role="region" aria-label={s.table}>
+            <table className="svc-table">
+              <thead>
+                <tr>
+                  <th scope="col">{s.colName}</th>
+                  <th scope="col">{s.colState}</th>
+                  <th scope="col">{s.colEnabled}</th>
+                  <th scope="col">{s.colDescription}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((u) => (
+                  // A click anywhere on the row selects it. The name is a
+                  // button, so the keyboard can do the same: its click
+                  // reaches the row too.
+                  <tr
+                    key={u.name}
+                    data-selected={u.name === selected}
+                    ref={u.name === selected ? selectedRow : undefined}
+                    onClick={() => {
+                      // The end of a text selection is not a click on the row.
+                      if (window.getSelection()?.toString()) return
+                      setParams({ unit: u.name === selected ? '' : u.name })
+                    }}
+                  >
+                    <th scope="row">
+                      <button type="button" className="svc-name mono" aria-pressed={u.name === selected}>
+                        {u.name}
+                      </button>
+                    </th>
+                    <td>
+                      <span className="svc-state" data-state={u.state}>
+                        {s.state[u.state]}
+                      </span>
+                      <span className="muted"> {u.sub}</span>
+                    </td>
+                    <td>{u.enabled || s.none}</td>
+                    <td className="svc-description" title={u.description}>
+                      {u.description}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {list !== null && (
+          <p className="muted small" role="status">
+            {s.shown(shown.length, failed)}
+          </p>
+        )}
+      </div>
+      {selected && <Details name={selected} version={version} onClose={() => setParams({ unit: '' })} />}
+    </div>
+  )
+}
+
+function Details({ name, version, onClose }: { name: string; version: number; onClose: () => void }) {
+  const { value: d, error } = useLoaded<ServiceDetails>(() => api.services.unit(name), name, version)
+  const d_ = s.details
+  const rows: [string, string][] = d
+    ? [
+        [d_.description, d.unit.description || s.none],
+        [d_.state, `${s.state[d.unit.state]} (${d.unit.sub})`],
+        [d_.enabled, d.unit.enabled || s.none],
+        [d_.since, d.active_since === null ? s.none : timeFormat.format(new Date(d.active_since * 1000))],
+        [d_.pid, d.main_pid === null ? s.none : String(d.main_pid)],
+        [d_.memory, d.memory_bytes === null ? s.none : formatSize(d.memory_bytes)],
+        [d_.restarts, d.restarts === null ? s.none : String(d.restarts)],
+        [d_.result, d.result || s.none],
+        [d_.unitFile, d.unit_file ?? s.none],
+      ]
+    : []
+  return (
+    <aside className="svc-details" aria-label={d_.label(name)}>
+      <header>
+        <h2 className="mono">{name}</h2>
+        <button type="button" className="icon-btn" aria-label={d_.close} onClick={onClose}>
+          <X size={15} aria-hidden="true" />
+        </button>
+      </header>
+      {error ? (
+        <div className="alert" role="alert">
+          <CircleAlert size={15} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      ) : d === null ? (
+        <p className="muted" role="status">
+          {t.common.connecting}
+        </p>
+      ) : (
+        <dl>
+          {rows.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </aside>
+  )
+}

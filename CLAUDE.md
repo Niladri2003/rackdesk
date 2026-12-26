@@ -4,7 +4,7 @@ A desktop for a Linux server, in the browser: one Rust binary (`rackdeskd`) with
 
 **Goal:** the server tool people most want to install: useful in the first 5 minutes, a replacement for SSH in daily work, safe, light, and open source. The 5 product goals are at the top of `docs/ROADMAP.md`. Check every feature against them.
 
-**Status:** M0 to M7 are done: skeleton, sign-in and sessions, desktop shell, file browser (read and write), the privilege split with the root program, the terminal, and the release work (installer, systemd units, packages, signed releases, demo mode). Version 1 is feature complete and not published yet. v1.5 is next. `docs/ROADMAP.md` is the source of truth for what to build and in what order. Don't build ahead of the current milestone.
+**Status:** M0 to M7 are done: skeleton, sign-in and sessions, desktop shell, file browser (read and write), the privilege split with the root program, the terminal, and the release work (installer, systemd units, packages, signed releases, demo mode). Version 1 is feature complete and not published yet. v1.5 is in progress: M8 (Services, read only) is done, M9 (service actions) is next. `docs/ROADMAP.md` is the source of truth for what to build and in what order. Don't build ahead of the current milestone.
 
 ## Important rules for every change
 **Important 1:** The hyphen (-) is the only dash. No em-dash, no en-dash, anywhere in any file, including numeric ranges (write 1-20) and empty-cell placeholders in tables. Do not use other AI-like words, phrases or symbols. Do not use emoji in codebase, may use in documentation only if very apt. Use simple short phrases; convey technical meaning only; use simple english language but without removing any technical term or meaning; remove filler words; avoid nominalizations; write one idea per sentence; skip throat-clearing openers; use concrete terms; remove redundant qualifiers; use digits for numbers. No metaphor or personification in technical statements; state the behavior literally: write "a partial report is scored and enters the benchmark", never "a partial is a full citizen".
@@ -26,6 +26,7 @@ A desktop for a Linux server, in the browser: one Rust binary (`rackdeskd`) with
 | `crates/rd-fs` | All file access, confined beneath one root (cap-std) |
 | `crates/rd-auth` | Accounts, argon2id, credential store, sessions, limit on password guessing |
 | `crates/rd-root-proto` | The messages between the server and the root program |
+| `crates/rd-services` | Reads the systemd service units by running `systemctl` |
 | `crates/rackdesk-root` | The small program that runs as root. Linux only |
 | `crates/rackdeskd` | The server: axum routes, sign-in, CSRF check, HTTPS, security headers, embedded UI |
 | `web/` | React + TypeScript + Vite UI |

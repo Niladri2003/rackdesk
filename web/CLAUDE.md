@@ -2,7 +2,7 @@
 
 Read the root `CLAUDE.md` first. This file covers the React app in `web/`.
 
-**Status:** the desktop shell, Settings, the file browser (read and write), the file preview, the text editor and the terminal are built. The look follows the accepted design ("Shelf" direction: a rail on the left edge).
+**Status:** the desktop shell, Settings, the file browser (read and write), the file preview, the text editor, the terminal and Services (read only) are built. The look follows the accepted design ("Shelf" direction: a rail on the left edge).
 
 ## Commands
 ```sh
@@ -70,6 +70,7 @@ npm run e2e      # Playwright and axe. Needs a built UI and `cargo build -p rack
 - **A window with unsaved work sets a close check** with `setCloseGuard` from `AppProps`, as the editor does.
 - **Two files must not differ only in letter case** (`transfers.ts` and `Transfers.tsx`). macOS treats them as 1 file.
 - **An app must not take the focus late.** If it sets the focus after loading something, it first checks that its window is still the focused one (`data-focused` on `.win`), as the terminal does.
+- **`setParams` merges.** It adds to the params of the window and removes nothing. To clear a value, set it to an empty text, as Services does for `unit`.
 - **Nothing polls in the background.** Live data is requested only while the window showing it is open, and stops when it closes.
 - **A file that exports a component exports nothing else.** Constants and helpers go in a `.ts` file next to it. The linter checks this.
 

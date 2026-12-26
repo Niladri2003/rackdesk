@@ -225,6 +225,13 @@ for (const scheme of ['light', 'dark'] as const) {
     // Windows: a placeholder app and each Settings section. Files has a
     // test of its own in files.spec.ts.
     await railButton(page, 'Terminal').click()
+    // Services, with the list and with the details of 1 unit.
+    await railButton(page, 'Services').click()
+    const services = windowOf(page, 'Services')
+    await services.getByRole('button', { name: 'backup.service' }).click()
+    await expect(services.getByRole('complementary')).toContainText('exit-code')
+    await expectAccessible(page)
+    await services.getByRole('button', { name: 'Close', exact: true }).click()
     await railButton(page, 'Settings').click()
     const settings = windowOf(page, 'Settings')
     for (const section of ['Account', 'Appearance', 'Activity', 'About']) {

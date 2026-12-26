@@ -20,6 +20,8 @@ use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
 const HASHES_AT_ONCE: usize = 2;
 /// How many file searches run at once. A search can read many folders.
 const SEARCHES_AT_ONCE: usize = 2;
+/// How many reads of the services run at once. Each one starts a program.
+const SERVICE_READS_AT_ONCE: usize = 2;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -30,6 +32,8 @@ pub struct Config {
     pub terminal: TermMode,
     /// The socket of the root program. `None`: no action is done as root.
     pub root_socket: Option<PathBuf>,
+    /// Where the Services app reads its units from.
+    pub services: rd_services::Source,
     /// Largest file that can be uploaded, in bytes.
     pub max_upload_bytes: u64,
     /// True when browsers reach the server over HTTPS. The session cookie is
@@ -53,6 +57,7 @@ struct Inner {
     hashing: Semaphore,
     files: Arc<Root>,
     searches: Semaphore,
+    service_reads: Semaphore,
     audit: AuditLog,
     root: Option<RootClient>,
     terminals: Terminals,
@@ -116,6 +121,7 @@ impl AppState {
             hashing: Semaphore::new(HASHES_AT_ONCE),
             files: Arc::new(files),
             searches: Semaphore::new(SEARCHES_AT_ONCE),
+            service_reads: Semaphore::new(SERVICE_READS_AT_ONCE),
             audit,
             root,
             terminals: Terminals::default(),
@@ -136,6 +142,15 @@ impl AppState {
     /// Waits for a free search slot.
     pub async fn search_permit(&self) -> Result<SemaphorePermit<'_>, ApiErr> {
         self.0.searches.acquire().await.map_err(ApiErr::internal)
+    }
+
+    /// Waits for a free slot to read the services.
+    pub async fn services_permit(&self) -> Result<SemaphorePermit<'_>, ApiErr> {
+        self.0
+            .service_reads
+            .acquire()
+            .await
+            .map_err(ApiErr::internal)
     }
 
     /// The root program, if this server has one.
@@ -235,6 +250,22 @@ impl AppState {
         let mut creds = account.creds.clone();
         creds.password_hash = password_hash;
         creds.must_change_password = false;
+        let store = CredentialStore::new(&self.0.config.data_dir);
+        let to_save = creds.clone();
+        tokio::task::spawn_blocking(move || store.save(&to_save))
+            .await
+            .map_err(ApiErr::internal)?
+            .map_err(ApiErr::internal)?;
+        account.stamp = FileStamp::read(self.0.store.path()).await;
+        account.creds = creds.clone();
+        Ok(creds)
+    }
+
+    /// Stores a new username for the account.
+    pub async fn set_username(&self, username: String) -> Result<Credentials, ApiErr> {
+        let mut account = self.0.account.lock().await;
+        let mut creds = account.creds.clone();
+        creds.username = username;
         let store = CredentialStore::new(&self.0.config.data_dir);
         let to_save = creds.clone();
         tokio::task::spawn_blocking(move || store.save(&to_save))

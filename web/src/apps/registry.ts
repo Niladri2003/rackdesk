@@ -3,7 +3,7 @@
 //
 // A window holds 1 of 3 kinds of content. Only `builtin` is implemented. The
 // other 2 exist so that adding them later does not change the window code.
-import { Eye, FilePen, Folder, Settings as SettingsIcon, SquareTerminal } from 'lucide-react'
+import { Activity, Eye, FilePen, Folder, Settings as SettingsIcon, SquareTerminal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { t } from '../i18n'
@@ -13,6 +13,7 @@ import { TRASH } from './files/changes'
 import { Files } from './files/Files'
 import { baseName } from './files/paths'
 import { Preview } from './preview/Preview'
+import { Services } from './services/Services'
 import { Settings } from './settings/Settings'
 import { Terminal } from './terminal/Terminal'
 import { sectionName } from './settings/sections'
@@ -97,6 +98,16 @@ export const APPS: Record<AppId, AppDef> = {
     content: { kind: 'builtin', component: Terminal },
     detail: (params) => (params.cwd ? baseName(params.cwd) : ''),
   },
+  services: {
+    id: 'services',
+    ...t.apps.services,
+    icon: Activity,
+    size: { w: 980, h: 620 },
+    singleton: true,
+    built: true,
+    content: { kind: 'builtin', component: Services },
+    detail: (params) => params.unit ?? '',
+  },
   settings: {
     id: 'settings',
     ...t.apps.settings,
@@ -110,5 +121,5 @@ export const APPS: Record<AppId, AppDef> = {
 }
 
 /** Apps on the taskbar, in order. */
-export const RAIL_APPS: AppId[] = ['files', 'terminal', 'settings']
+export const RAIL_APPS: AppId[] = ['files', 'terminal', 'services', 'settings']
 export const APP_IDS = Object.keys(APPS)

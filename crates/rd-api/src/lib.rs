@@ -319,7 +319,15 @@ pub struct ChangePasswordRequest {
     pub new_password: String,
 }
 
-// `Debug` is written by hand for the 2 types above, so a password can't reach
+/// Body of `POST /api/v1/session/username`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ChangeUsernameRequest {
+    pub username: String,
+    pub current_password: String,
+}
+
+// `Debug` is written by hand for the 3 types above, so a password can't reach
 // a log line through `{:?}`.
 impl std::fmt::Debug for LoginRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -335,6 +343,15 @@ impl std::fmt::Debug for ChangePasswordRequest {
         f.debug_struct("ChangePasswordRequest")
             .field("current_password", &"<hidden>")
             .field("new_password", &"<hidden>")
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for ChangeUsernameRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChangeUsernameRequest")
+            .field("username", &self.username)
+            .field("current_password", &"<hidden>")
             .finish()
     }
 }
@@ -370,6 +387,70 @@ pub struct AuditEntry {
     pub target: String,
     /// "ok", or the error code of a refused or failed request.
     pub result: String,
+}
+
+// ---------- Services ----------
+
+/// The active state of a systemd unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ServiceState {
+    Failed,
+    Active,
+    Activating,
+    Deactivating,
+    Reloading,
+    Inactive,
+    /// A state this version does not know, such as "maintenance".
+    Other,
+}
+
+/// One service unit of systemd.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ServiceUnit {
+    /// The unit name, such as "nginx.service".
+    pub name: String,
+    pub description: String,
+    pub state: ServiceState,
+    /// The detailed state from systemd, such as "running", "exited" or "dead".
+    pub sub: String,
+    /// The state of the unit file, such as "enabled", "disabled" or "static".
+    /// Empty if systemd did not report one.
+    pub enabled: String,
+}
+
+/// Answer of `GET /api/v1/services`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ServiceList {
+    /// Failed units first, then units that run, then the rest. Sorted by name
+    /// inside each group.
+    pub units: Vec<ServiceUnit>,
+    /// True when the units are samples, as in demo mode.
+    pub sample: bool,
+}
+
+/// Answer of `GET /api/v1/services/unit`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ServiceDetails {
+    pub unit: ServiceUnit,
+    /// The id of the main process. `None` if the service has none now.
+    pub main_pid: Option<u32>,
+    /// Memory used by all processes of the service, in bytes.
+    #[ts(type = "number | null")]
+    pub memory_bytes: Option<u64>,
+    /// When the service became active, in Unix seconds.
+    #[ts(type = "number | null")]
+    pub active_since: Option<i64>,
+    /// The path of the unit file on the server.
+    pub unit_file: Option<String>,
+    /// How the last run ended, such as "success" or "exit-code".
+    pub result: String,
+    /// How many times systemd restarted the service.
+    pub restarts: Option<u32>,
 }
 
 /// Every error the API returns has this shape.
@@ -422,7 +503,11 @@ mod tests {
             current_password: "secret-two".into(),
             new_password: "secret-three".into(),
         };
-        let text = format!("{login:?} {change:?}");
+        let rename = ChangeUsernameRequest {
+            username: "admin".into(),
+            current_password: "secret-four".into(),
+        };
+        let text = format!("{login:?} {change:?} {rename:?}");
         assert!(text.contains("admin"));
         assert!(!text.contains("secret"));
     }

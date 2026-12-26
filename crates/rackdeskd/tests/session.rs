@@ -543,6 +543,115 @@ async fn reads_are_not_subject_to_the_csrf_check() {
     assert_eq!(res.status(), StatusCode::OK);
 }
 
+// ---------- Username change ----------
+
+fn rename_call(cookie: &str, username: &str, password: &str) -> Call {
+    call(Method::POST, "/api/v1/session/username")
+        .cookie(cookie)
+        .body(json!({"username": username, "current_password": password}))
+}
+
+fn sign_in_as(username: &str, password: &str) -> Call {
+    call(Method::POST, "/api/v1/session").body(json!({"username": username, "password": password}))
+}
+
+#[tokio::test]
+async fn a_username_change_keeps_the_session_and_replaces_the_name() {
+    let server = server().await;
+    let cookie = sign_in_and_change(&server).await;
+
+    let res = rename_call(&cookie, "niladri", NEW_PASSWORD)
+        .send(&server)
+        .await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let info: SessionInfo = json_body(res).await;
+    assert_eq!(info.username, "niladri");
+
+    // This session stays signed in, under the new name.
+    let res = call(Method::GET, "/api/v1/session")
+        .cookie(&cookie)
+        .send(&server)
+        .await;
+    let info: SessionInfo = json_body(res).await;
+    assert_eq!(info.username, "niladri");
+
+    // The old name is no account any more. The new one signs in, and it is
+    // what a restart of the server reads from disk.
+    let old = sign_in_as("admin", NEW_PASSWORD).send(&server).await;
+    assert_eq!(old.status(), StatusCode::UNAUTHORIZED);
+    let new = sign_in_as("niladri", NEW_PASSWORD).send(&server).await;
+    assert_eq!(new.status(), StatusCode::OK);
+    let stored = rd_auth::CredentialStore::new(server.dir.path())
+        .load()
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.username, "niladri");
+}
+
+#[tokio::test]
+async fn a_username_change_needs_a_session_with_a_changed_password() {
+    let server = server().await;
+    let res = call(Method::POST, "/api/v1/session/username")
+        .body(json!({"username": "niladri", "current_password": server.password}))
+        .send(&server)
+        .await;
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+    // While the initial password is in use, only the password can change.
+    let cookie = sign_in(&server, &server.password).await;
+    let res = rename_call(&cookie, "niladri", &server.password)
+        .send(&server)
+        .await;
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    assert_eq!(error_code(res).await, "password_change_required");
+}
+
+#[tokio::test]
+async fn a_username_change_checks_the_password_and_the_name() {
+    let server = server().await;
+    let cookie = sign_in_and_change(&server).await;
+
+    let res = rename_call(&cookie, "niladri", "not the password")
+        .send(&server)
+        .await;
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    assert_eq!(error_code(res).await, "wrong_password");
+
+    let too_long = "a".repeat(33);
+    for bad in [
+        "",
+        "Admin",
+        "two words",
+        "../etc",
+        "1abc",
+        too_long.as_str(),
+    ] {
+        let res = rename_call(&cookie, bad, NEW_PASSWORD).send(&server).await;
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST, "{bad:?}");
+        assert_eq!(error_code(res).await, "username_invalid");
+    }
+    let res = rename_call(&cookie, "admin", NEW_PASSWORD)
+        .send(&server)
+        .await;
+    assert_eq!(error_code(res).await, "username_unchanged");
+
+    // Nothing changed.
+    sign_in(&server, NEW_PASSWORD).await;
+}
+
+#[tokio::test]
+async fn a_cross_site_username_change_is_rejected() {
+    let server = server().await;
+    let cookie = sign_in_and_change(&server).await;
+    let res = rename_call(&cookie, "niladri", NEW_PASSWORD)
+        .sec_fetch_site(Some("cross-site"))
+        .send(&server)
+        .await;
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    assert_eq!(error_code(res).await, "csrf_rejected");
+    sign_in(&server, NEW_PASSWORD).await;
+}
+
 // ---------- Password reset from the command line ----------
 
 #[tokio::test]

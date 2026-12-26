@@ -4,6 +4,7 @@
 import { KeyRound, LogOut, Settings as SettingsIcon, SunMoon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { api } from '../api/client'
+import type { ServiceUnit } from '../api/generated/ServiceUnit'
 import { kindOf } from '../apps/files/kinds'
 import { joinPath } from '../apps/files/paths'
 import { APPS, RAIL_APPS } from '../apps/registry'
@@ -132,8 +133,33 @@ const filesProvider: RemoteSearchProvider = async (query, signal) => {
   )
 }
 
+// The unit list is kept for a short time, so typing a query does not make
+// the server read its services again for each letter. It is read only while
+// the search is in use.
+const SERVICES_KEPT_MS = 15_000
+let servicesKept: { at: number; units: ServiceUnit[] } | null = null
+
+const servicesProvider: RemoteSearchProvider = async (query, signal) => {
+  if (!servicesKept || Date.now() - servicesKept.at > SERVICES_KEPT_MS) {
+    servicesKept = { at: Date.now(), units: (await api.services.list(signal)).units }
+  }
+  return group(
+    t.search.groupServices,
+    servicesKept.units
+      .filter((unit) => matches(query, unit.name, unit.description))
+      .slice(0, 8)
+      .map((unit) => ({
+        key: `service:${unit.name}`,
+        title: unit.name,
+        detail: `${t.services.state[unit.state]} - ${unit.description}`,
+        icon: APPS.services.icon,
+        run: (shell) => shell.openApp('services', { unit: unit.name }),
+      })),
+  )
+}
+
 const PROVIDERS: SearchProvider[] = [appsProvider, settingsProvider, actionsProvider]
-const REMOTE_PROVIDERS: RemoteSearchProvider[] = [filesProvider]
+const REMOTE_PROVIDERS: RemoteSearchProvider[] = [filesProvider, servicesProvider]
 
 export async function searchRemote(rawQuery: string, signal: AbortSignal): Promise<SearchGroup[]> {
   const query = rawQuery.trim().toLowerCase()

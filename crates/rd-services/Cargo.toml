@@ -1,0 +1,15 @@
+[package]
+name = "rd-services"
+description = "Reads the systemd services of the server by running systemctl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rd-api.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

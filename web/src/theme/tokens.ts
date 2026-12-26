@@ -95,3 +95,12 @@ export function makeTokens(dark: boolean, accent: Accent, wall: Wallpaper): Reco
     '--scrim': 'rgba(0,0,0,.45)',
   }
 }
+
+/** The sign-in pages look the same in every theme: a purple wall and a white
+ * card. These variables go on the page element and replace the theme there. */
+export const authTheme: Record<string, string> = {
+  ...makeTokens(false, 'periwinkle', 'tinted'),
+  '--wall': wallpaperColor(true, 'periwinkle', 'tinted'),
+  '--wall-text': 'oklch(0.9 0.015 275)',
+  colorScheme: 'light',
+}

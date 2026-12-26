@@ -5,6 +5,8 @@
 //! folder of the system. They are deleted when the server stops. The file
 //! browser sees the sample files and nothing else on the machine.
 //!
+//! The Services app shows sample units. The demo never runs `systemctl`.
+//!
 //! The terminal is not part of the demo. A shell is not confined to the
 //! files root: it would reach every file of the user that runs the demo.
 

@@ -1,11 +1,14 @@
 // The sign-in page.
-import { CircleAlert, Eye, EyeOff, Timer } from 'lucide-react'
+import { CircleAlert, Timer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { api, ApiFailure } from '../api/client'
 import type { SessionInfo } from '../api/generated/SessionInfo'
 import { errorText, t } from '../i18n'
+import { lastUsername, rememberUsername } from '../lib/account'
 import { LogoTile } from '../ui/Logo'
+import { PasswordInput } from '../ui/PasswordInput'
+import { authTheme } from '../theme/tokens'
 
 interface Props {
   /** Shown above the form, for example after the session ended. */
@@ -15,9 +18,8 @@ interface Props {
 }
 
 export function SignIn({ notice, onDone }: Props) {
-  const [username, setUsername] = useState('admin')
+  const [username, setUsername] = useState(lastUsername)
   const [password, setPassword] = useState('')
-  const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Seconds left while the server refuses attempts from this address.
@@ -35,7 +37,9 @@ export function SignIn({ notice, onDone }: Props) {
     setBusy(true)
     setError(null)
     try {
-      onDone(await api.signIn({ username, password }), password)
+      const session = await api.signIn({ username, password })
+      rememberUsername(session.username)
+      onDone(session, password)
     } catch (err) {
       setPassword('')
       if (err instanceof ApiFailure && err.code === 'rate_limited' && err.retryAfter !== null) {
@@ -53,7 +57,7 @@ export function SignIn({ notice, onDone }: Props) {
   const isError = isLocked || error !== null
 
   return (
-    <div className="auth">
+    <div className="auth" style={authTheme}>
       <form className="auth-card" onSubmit={submit}>
         <div className="auth-server">
           <LogoTile size={40} />
@@ -78,30 +82,17 @@ export function SignIn({ notice, onDone }: Props) {
         </label>
         <label className="field">
           <span>{t.signIn.password}</span>
-          <span className="input-wrap">
-            <input
-              className="input"
-              name="password"
-              type={show ? 'text' : 'password'}
-              autoComplete="current-password"
-              autoFocus
-              required
-              disabled={isLocked}
-              aria-invalid={error !== null}
-              aria-describedby={message ? 'sign-in-message' : undefined}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={show ? t.signIn.hidePassword : t.signIn.showPassword}
-              aria-pressed={show}
-              onClick={() => setShow((s) => !s)}
-            >
-              {show ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-            </button>
-          </span>
+          <PasswordInput
+            name="password"
+            autoComplete="current-password"
+            autoFocus
+            required
+            disabled={isLocked}
+            aria-invalid={error !== null}
+            aria-describedby={message ? 'sign-in-message' : undefined}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
         </label>
         {message &&
           (isError ? (
