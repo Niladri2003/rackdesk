@@ -53,6 +53,7 @@ pub fn router(state: AppState) -> Router {
         .route("/term", get(term::connect))
         .route("/services", get(services::list))
         .route("/services/unit", get(services::unit))
+        .route("/services/action", post(services::action))
         .route("/fs/list", get(files::list))
         .route("/fs/entry", get(files::entry))
         .route("/fs/places", get(files::places))

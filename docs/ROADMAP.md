@@ -146,10 +146,16 @@ The order puts the read-only work first. Each later milestone uses the one befor
 - Not in this milestone: start, stop, restart, enable and disable (M9), timers, sockets and other unit types, and units of a user session.
 - **Done when:** the parser and the name check are tested, the 2 routes are refused without a session, and a browser test opens Services and sees the failed unit first. ✅ (Also checked by hand with systemd 252: an installed server under its real unit lists the real units.)
 
-### M9: Services (actions)
-- Start, stop, restart, enable and disable, through `rackdesk-root`. Each is a new action in `rd-root-proto` with a row in the security plan.
-- A confirmation before stop and disable. Every action is written to the audit log.
-- **Done when:** the actions are covered by the tests of the root program, with a CSRF test and an unauthenticated test for each route.
+### M9: Services (actions) ✅
+- Start, stop, restart, enable and disable, through `rackdesk-root`. They are 1 new request in `rd-root-proto`, with a row in the security plan.
+- The root program checks the unit name itself and runs `systemctl <action> -- <name>` with a time limit of 30 s.
+- Stop and disable of `rackdeskd.service` and `rackdesk-root.service` are refused. A restart of them is allowed.
+- `POST /api/v1/services/action`. Every action, also a refused one, is written to the audit log as `root.service.<action>`.
+- Buttons in the details pane of Services. Stop and disable ask first. Without the root program the buttons are disabled and a line says why.
+- The actions work whenever `rackdesk-root` runs. There is no separate setting for them.
+- Not in this milestone: reload, mask, and actions on several units at once.
+- Known limit: a start is reported as done when systemd has started the process. A service that fails a moment later shows as failed in the list, after the message "started".
+- **Done when:** the actions are covered by the tests of the root program, with a CSRF test and an unauthenticated test for the route. ✅ (Also checked by hand: all 5 actions on real units, with an installed server and root program under systemd 252.)
 
 ### M10: Logs
 - A live tail of journald over a WebSocket, with filters for unit, level and time, and a search. Log files are read through `rd-fs`.

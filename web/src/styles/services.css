@@ -163,6 +163,14 @@
   line-height: 28px;
   overflow-wrap: anywhere;
 }
+.svc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.svc-details p {
+  margin: 0;
+}
 .svc-details dl {
   margin: 0;
   display: flex;

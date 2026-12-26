@@ -20,7 +20,7 @@ The first public release.
 - **Packages.** `.deb` and `.rpm` files, and a static program for x86_64 and aarch64.
 - **Demo mode.** `rackdeskd --demo` runs with sample files and no access to the real files of the machine.
 - **Username of the admin account.** It is `admin` at first. Change it in Settings > Account. `rackdeskd reset-password` keeps the chosen name.
-- **Services.** A list of the systemd services of the server, failed ones first, with the details of each one. Read only for now. It needs the `dbus` package on the server.
+- **Services.** A list of the systemd services of the server, failed ones first, with the details of each one. With `rackdesk-root` (`--with-root`): start, stop, restart, enable and disable. Listing needs the `dbus` package on the server.
 - **`rackdeskd init`** creates the admin account and prints the password, without starting the server.
 
 ### Security

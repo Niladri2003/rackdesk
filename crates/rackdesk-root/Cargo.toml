@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 rd-fs.workspace = true
 rd-root-proto.workspace = true
+rd-services.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 rustix.workspace = true
@@ -17,6 +18,7 @@ serde_json.workspace = true
 pty-process.workspace = true
 
 [dev-dependencies]
+rd-api.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -50,6 +50,13 @@ pub enum Request {
     /// The Linux user is the one the root program was started with. The request
     /// can't name another.
     Shell { cols: u16, rows: u16 },
+    /// Starts, stops, restarts, enables or disables 1 systemd service.
+    /// `name` is a unit name such as "nginx.service". The root program
+    /// checks it.
+    Service {
+        action: rd_api::ServiceAction,
+        name: String,
+    },
 }
 
 impl Request {
@@ -62,12 +69,15 @@ impl Request {
             Request::Chown { .. } => "chown",
             Request::Read { .. } => "read",
             Request::Shell { .. } => "shell",
+            Request::Service { .. } => "service",
         }
     }
 
+    /// What the request acts on, for logs: a path, or a unit name.
     pub fn path(&self) -> &str {
         match self {
             Request::Ping | Request::Shell { .. } => "",
+            Request::Service { name, .. } => name,
             Request::Stat { path }
             | Request::Chmod { path, .. }
             | Request::Chown { path, .. }

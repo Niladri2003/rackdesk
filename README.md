@@ -55,7 +55,7 @@ then open http://127.0.0.1:7171.
 |---|---|
 | `--listen ADDRESS` | Listen on another address. Off 127.0.0.1 the server uses HTTPS |
 | `--user NAME` | Run the server as this existing Linux user, so the file browser has that user's rights. Default: a new system user `rackdesk`, which can read what every user can read |
-| `--with-root` | Enable `rackdesk-root` for a fixed list of root actions: file details, permissions, owner, reading a protected file |
+| `--with-root` | Enable `rackdesk-root` for a fixed list of root actions: file details, permissions, owner, reading a protected file, and start, stop, restart, enable and disable of a service |
 | `--shell-user NAME` | Turn the terminal on. Its shells run as this Linux user |
 | `--version VERSION` | Install a certain release, for example `v1.0.0` |
 

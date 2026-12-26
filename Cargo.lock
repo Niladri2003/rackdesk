@@ -1136,8 +1136,10 @@ dependencies = [
  "anyhow",
  "clap",
  "pty-process",
+ "rd-api",
  "rd-fs",
  "rd-root-proto",
+ "rd-services",
  "rustix",
  "serde_json",
  "tempfile",
@@ -1266,6 +1268,7 @@ dependencies = [
 name = "rd-root-proto"
 version = "0.0.1"
 dependencies = [
+ "rd-api",
  "serde",
  "serde_json",
  "thiserror",

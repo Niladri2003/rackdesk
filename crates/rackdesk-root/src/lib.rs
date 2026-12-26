@@ -111,6 +111,26 @@ pub fn handle(root: &Root, request: &Request) -> (Response, Vec<u8>) {
                 done(root.set_owner(path, *uid, *gid))
             }
         }
+        // The unit name is checked in `rd_services::act`, here in the root
+        // program. A check in the server alone would not hold if the server
+        // is the attacker.
+        Request::Service { action, name } => match rd_services::act(*action, name) {
+            Ok(()) => Response::Ok,
+            Err(e) => {
+                if let rd_services::ServicesError::Unavailable(detail)
+                | rd_services::ServicesError::ActionFailed(detail) = &e
+                {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"action": "service", "detail": detail})
+                    );
+                }
+                Response::Error {
+                    code: e.code().to_owned(),
+                    message: e.to_string(),
+                }
+            }
+        },
         // A shell takes over the connection. `serve_connection` starts it.
         Request::Shell { .. } => bad_request("a shell is not a single request"),
         Request::Read { path, offset, len } => {
@@ -166,8 +186,12 @@ fn log(peer_pid: i32, request: &Request, response: &Response) {
         Response::Error { code, .. } => code.as_str(),
         _ => "ok",
     };
+    let action = match request {
+        Request::Service { action, .. } => format!("service.{action:?}").to_lowercase(),
+        other => other.name().to_owned(),
+    };
     let line = serde_json::json!({
-        "action": request.name(),
+        "action": action,
         "path": request.path(),
         "pid": peer_pid,
         "result": result,
@@ -324,6 +348,36 @@ mod tests {
             0o600
         );
         assert_eq!(fs::read_to_string(&outside).unwrap(), "outside");
+    }
+
+    #[test]
+    fn a_service_request_is_checked_in_the_root_program() {
+        use rd_api::ServiceAction;
+        let (_dir, root) = fixture();
+        let ask = |action, name: &str| {
+            let request = Request::Service {
+                action,
+                name: name.into(),
+            };
+            code(&handle(&root, &request).0).to_owned()
+        };
+        // The answers name the request, so no program was started for them.
+        assert_eq!(
+            ask(ServiceAction::Start, "--now.service"),
+            "invalid_service_name"
+        );
+        assert_eq!(
+            ask(ServiceAction::Restart, "*.service"),
+            "invalid_service_name"
+        );
+        assert_eq!(
+            ask(ServiceAction::Stop, "rackdesk-root.service"),
+            "service_protected"
+        );
+        assert_eq!(
+            ask(ServiceAction::Disable, "rackdeskd.service"),
+            "service_protected"
+        );
     }
 
     #[test]

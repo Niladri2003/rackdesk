@@ -4,10 +4,13 @@
 import { CircleAlert, RefreshCw, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiFailure } from '../../api/client'
+import type { ServiceAction } from '../../api/generated/ServiceAction'
 import type { ServiceDetails } from '../../api/generated/ServiceDetails'
 import type { ServiceList } from '../../api/generated/ServiceList'
 import { errorText, t } from '../../i18n'
 import { useShell } from '../../shell/context'
+import { choose } from '../../shell/dialog'
+import { notify } from '../../shell/notify'
 import { formatSize } from '../files/paths'
 import type { AppProps } from '../registry'
 
@@ -158,12 +161,60 @@ export function Services({ params, setParams }: AppProps) {
           </p>
         )}
       </div>
-      {selected && <Details name={selected} version={version} onClose={() => setParams({ unit: '' })} />}
+      {selected && (
+        <Details name={selected} version={version} canAct={list?.can_act === true} onChanged={refresh} onClose={() => setParams({ unit: '' })} />
+      )}
     </div>
   )
 }
 
-function Details({ name, version, onClose }: { name: string; version: number; onClose: () => void }) {
+interface DetailsProps {
+  name: string
+  version: number
+  /** True if this server can change a service. */
+  canAct: boolean
+  /** Called after an action, so the list and the details are read again. */
+  onChanged: () => void
+  onClose: () => void
+}
+
+/** The actions that fit the current state of a unit. */
+function actionsFor(d: ServiceDetails): ServiceAction[] {
+  const runs = d.unit.state === 'active' || d.unit.state === 'activating' || d.unit.state === 'reloading'
+  const actions: ServiceAction[] = runs ? ['restart', 'stop'] : ['start']
+  if (d.unit.enabled === 'disabled') actions.push('enable')
+  if (d.unit.enabled === 'enabled' || d.unit.enabled === 'enabled-runtime') actions.push('disable')
+  return actions
+}
+
+function Details({ name, version, canAct, onChanged, onClose }: DetailsProps) {
+  const { sessionEnded } = useShell()
+  const [busy, setBusy] = useState(false)
+  const act = async (action: ServiceAction) => {
+    if (action === 'stop' || action === 'disable') {
+      const yes = await choose(s.actions.confirmTitle[action], s.actions.confirmBody[action](name), [
+        { label: t.common.cancel, value: false },
+        { label: s.actions[action], value: true, kind: 'danger' },
+      ])
+      if (!yes) return
+    }
+    setBusy(true)
+    try {
+      await api.services.act(name, action)
+      notify('success', s.actions.done[action](name))
+    } catch (e) {
+      if (e instanceof ApiFailure && e.code === 'unauthorized') {
+        sessionEnded()
+        return
+      }
+      notify('error', errorText(e))
+    } finally {
+      setBusy(false)
+    }
+    // Also after a failure: a start that failed changes the state.
+    onChanged()
+  }
+
   const { value: d, error } = useLoaded<ServiceDetails>(() => api.services.unit(name), name, version)
   const d_ = s.details
   const rows: [string, string][] = d
@@ -197,14 +248,30 @@ function Details({ name, version, onClose }: { name: string; version: number; on
           {t.common.connecting}
         </p>
       ) : (
-        <dl>
-          {rows.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <>
+          <div className="svc-actions" role="group" aria-label={s.actions.label}>
+            {actionsFor(d).map((action) => (
+              <button
+                key={action}
+                type="button"
+                className={action === 'stop' ? 'btn btn-danger' : 'btn'}
+                disabled={!canAct || busy}
+                onClick={() => void act(action)}
+              >
+                {s.actions[action]}
+              </button>
+            ))}
+          </div>
+          {!canAct && <p className="muted small">{s.actions.noRoot}</p>}
+          <dl>
+            {rows.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
       )}
     </aside>
   )

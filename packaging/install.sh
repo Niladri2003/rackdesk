@@ -56,7 +56,9 @@ Usage: install.sh [options]
                       then has the rights of that user. Default: a new system user
                       named rackdesk, which can read what every user can read.
   --with-root         Enable rackdesk-root, which does a fixed list of actions as
-                      root: file details, permissions, owner, reading a protected file.
+                      root: file details, permissions, owner, reading a protected
+                      file, and start, stop, restart, enable and disable of a
+                      service.
   --shell-user NAME   Turn the terminal on. Its shells run as this Linux user.
                       This also enables rackdesk-root, which starts the shells.
   --allow-root-shell  Allow --shell-user root.

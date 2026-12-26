@@ -13,4 +13,9 @@ units: Array<ServiceUnit>,
 /**
  * True when the units are samples, as in demo mode.
  */
-sample: boolean, };
+sample: boolean, 
+/**
+ * True if this server can start and stop services: it runs the root
+ * program.
+ */
+can_act: boolean, };

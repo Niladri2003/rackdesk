@@ -3,25 +3,37 @@
 //! The program gets a time limit and a limit on its output, so a systemd
 //! that hangs can't hold a request open.
 
-use crate::ServicesError;
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// `systemctl` is stopped after this time.
-const TIME_LIMIT: Duration = Duration::from_secs(5);
+/// Time limit for a command that only reads.
+pub(crate) const READ_LIMIT: Duration = Duration::from_secs(5);
+/// Time limit for a command that changes a service. A start waits until
+/// the service is up, and a stop until its processes have ended.
+pub(crate) const ACTION_LIMIT: Duration = Duration::from_secs(30);
 /// Most output that is read, in bytes. A list of 5,000 units is under 1 MiB.
 const MAX_OUTPUT: u64 = 4 * 1024 * 1024;
 /// How often the end of the program is checked.
 const POLL: Duration = Duration::from_millis(10);
 
-/// Runs `systemctl` with `args` and returns its standard output.
+/// Why a run gave no output. The text is for the server log.
+#[derive(Debug)]
+pub(crate) enum Failure {
+    /// `systemctl` could not be started, or was stopped at the time limit.
+    NotRun(String),
+    /// `systemctl` ran and reported a failure.
+    Exit(String),
+}
+
+/// Runs `systemctl` with `args` and returns its standard output. The
+/// program is stopped after `limit`.
 ///
 /// The caller gives fixed arguments. A value from a request is checked with
 /// `check_name` first and comes after `--`.
-pub(crate) fn run(args: &[&str]) -> Result<String, ServicesError> {
-    let unavailable = |detail: String| ServicesError::Unavailable(detail);
+pub(crate) fn run(args: &[&str], limit: Duration) -> Result<String, Failure> {
+    let unavailable = Failure::NotRun;
     let mut child = Command::new("systemctl")
         .args(args)
         // The output is parsed, so it must not depend on the language or the
@@ -47,7 +59,7 @@ pub(crate) fn run(args: &[&str]) -> Result<String, ServicesError> {
         bytes
     });
 
-    let deadline = Instant::now() + TIME_LIMIT;
+    let deadline = Instant::now() + limit;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
@@ -65,7 +77,7 @@ pub(crate) fn run(args: &[&str]) -> Result<String, ServicesError> {
     let bytes = reader.join().unwrap_or_default();
     let status = status.map_err(unavailable)?;
     if !status.success() {
-        return Err(unavailable(format!("systemctl ended with {status}")));
+        return Err(Failure::Exit(format!("systemctl ended with {status}")));
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

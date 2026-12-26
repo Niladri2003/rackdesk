@@ -6,10 +6,10 @@
 | `crates/rd-api` | Rust | The API contract. Types are exported to `web/src/api/generated/*.ts` by ts-rs |
 | `crates/rd-fs` | Rust | All file access, confined beneath one root (cap-std) |
 | `crates/rd-auth` | Rust | Accounts: initial password, argon2id, credential store, sessions in memory, limit on password guessing |
-| `crates/rd-services` | Rust (no async) | Reads the systemd service units by running `systemctl` |
+| `crates/rd-services` | Rust (no async) | Reads the systemd service units by running `systemctl`. The root program uses it to change a service |
 | `crates/rackdeskd` | Rust (tokio + axum) | The server: HTTP API, WebSockets (terminal from M6), embedded UI |
 | `crates/rd-root-proto` | Rust | The messages between the server and the root program, and their framing |
-| `crates/rackdesk-root` | Rust (no async) | Small root program for a fixed list of actions: stat, chmod, chown, read. From M6 it also starts the terminal's shell as a configured Linux user |
+| `crates/rackdesk-root` | Rust (no async) | Small root program for a fixed list of actions: stat, chmod, chown, read, and start, stop, restart, enable and disable of a service. From M6 it also starts the terminal's shell as a configured Linux user |
 | `web/` | React + TypeScript + Vite | The desktop shell and the built-in apps |
 
 ## Request flow

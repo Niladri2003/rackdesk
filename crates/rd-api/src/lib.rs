@@ -430,6 +430,32 @@ pub struct ServiceList {
     pub units: Vec<ServiceUnit>,
     /// True when the units are samples, as in demo mode.
     pub sample: bool,
+    /// True if this server can start and stop services: it runs the root
+    /// program.
+    pub can_act: bool,
+}
+
+/// What can be done to a service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ServiceAction {
+    Start,
+    Stop,
+    Restart,
+    /// Start the service when the server starts.
+    Enable,
+    /// Do not start the service when the server starts.
+    Disable,
+}
+
+/// Body of `POST /api/v1/services/action`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ServiceActionRequest {
+    /// The unit name, such as "nginx.service".
+    pub name: String,
+    pub action: ServiceAction,
 }
 
 /// Answer of `GET /api/v1/services/unit`.

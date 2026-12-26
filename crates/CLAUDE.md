@@ -11,7 +11,7 @@ Dependencies point one way. `rackdeskd` depends on `rd-fs` and `rd-auth`. Those 
 | `rd-fs` | Every operation on user files, as a method on `Root` | HTTP types, auth |
 | `rd-auth` | Passwords, the credential store, sessions (`session`), the limit on password guessing (`limiter`) | HTTP types, file browsing |
 | `rd-root-proto` | The `Request` and `Response` of the root program, and the frame format | Anything that touches files |
-| `rd-services` | Reading systemd units: the `systemctl` call, its parsers, the unit name check, the sample units | Anything that changes a service, HTTP types |
+| `rd-services` | Everything that starts `systemctl`: reading units, the parsers, the unit name check, the sample units, and `act()` for the root program | HTTP types, a call to `act()` from the server |
 | `rackdesk-root` | The root program: the socket, the check of the caller, and `handle()` | Async code, HTTP, new actions without a security plan row |
 | `rackdeskd` | Routes, extractors, middleware, start-up, config | Path handling, password handling |
 
@@ -70,6 +70,9 @@ A new area of work (terminal, services, protocol of the root program) gets its o
 - A parser takes text and does no I/O, so its test runs on any machine. Put real output of `systemctl` in the test.
 - Demo mode uses `Source::Sample`. It must never start a program of the machine.
 - A read runs in `spawn_blocking` behind `state.services_permit()`.
+- A change to a service is `rd_services::act()`. Only `rackdesk-root` calls it, for a `Request::Service`. The server never does: it sends the request to the root program and records `root.service.<action>` in the audit log, also for a refused request.
+- `act()` checks the name and the protected units itself. The check in the server is for a fast answer, not for safety.
+- A new action is a new variant of `rd_api::ServiceAction`, a row in the security plan, and a line in the test `an_action_is_refused_before_any_program_starts`.
 
 ## The data folder
 - A change to the layout of the data folder (a new file format, a renamed file) is a new step in `MIGRATIONS` in `crates/rackdeskd/src/datadir.rs`, with a test. A step must be safe to run again after it failed half way.

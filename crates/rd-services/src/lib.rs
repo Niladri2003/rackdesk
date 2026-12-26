@@ -1,8 +1,9 @@
 //! Reads the systemd services of the server.
 //!
 //! It runs `systemctl` with fixed arguments and parses the text it prints
-//! (docs/adr/0007-systemctl-for-services.md). Every call works as a user with
-//! no special rights. Nothing here changes a service.
+//! (docs/adr/0007-systemctl-for-services.md). Reading works as a user with
+//! no special rights. [`act`] changes a service and needs root: only the
+//! root program calls it.
 //!
 //! The only value from a request that reaches the command is a unit name.
 //! [`check_name`] allows the characters of a systemd unit name and nothing
@@ -12,8 +13,9 @@
 mod sample;
 mod systemctl;
 
-use rd_api::{ServiceDetails, ServiceState, ServiceUnit};
+use rd_api::{ServiceAction, ServiceDetails, ServiceState, ServiceUnit};
 use std::collections::HashMap;
+use systemctl::{Failure, ACTION_LIMIT, READ_LIMIT};
 
 /// Most units in a list. A server has a few hundred at most.
 const MAX_UNITS: usize = 5_000;
@@ -28,8 +30,23 @@ pub enum ServicesError {
     NotFound,
     /// `systemctl` is missing, failed, or took too long. The text is for the
     /// server log, not for the client.
-    #[error("The server could not read its services.")]
+    #[error("The server could not reach systemd.")]
     Unavailable(String),
+    /// A stop or disable of a unit that RackDesk itself needs.
+    #[error("RackDesk needs this service. It can't be stopped or disabled from here.")]
+    Protected,
+    /// `systemctl` ran the action and reported a failure. The text is for
+    /// the server log.
+    #[error("systemd could not do this. The state of the service shows why.")]
+    ActionFailed(String),
+}
+
+impl From<Failure> for ServicesError {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::NotRun(detail) | Failure::Exit(detail) => Self::Unavailable(detail),
+        }
+    }
 }
 
 impl ServicesError {
@@ -39,6 +56,8 @@ impl ServicesError {
             Self::InvalidName => "invalid_service_name",
             Self::NotFound => "no_such_service",
             Self::Unavailable(_) => "services_unavailable",
+            Self::Protected => "service_protected",
+            Self::ActionFailed(_) => "service_action_failed",
         }
     }
 }
@@ -59,23 +78,29 @@ impl Source {
         match self {
             Self::Sample => Ok(sorted(sample::units())),
             Self::Systemd => {
-                let units = systemctl::run(&[
-                    "list-units",
-                    "--type=service",
-                    "--all",
-                    "--plain",
-                    "--no-legend",
-                    "--no-pager",
-                ])?;
+                let units = systemctl::run(
+                    &[
+                        "list-units",
+                        "--type=service",
+                        "--all",
+                        "--plain",
+                        "--no-legend",
+                        "--no-pager",
+                    ],
+                    READ_LIMIT,
+                )?;
                 // Without this list the units are still shown, with no
                 // "enabled" column.
-                let files = systemctl::run(&[
-                    "list-unit-files",
-                    "--type=service",
-                    "--plain",
-                    "--no-legend",
-                    "--no-pager",
-                ])
+                let files = systemctl::run(
+                    &[
+                        "list-unit-files",
+                        "--type=service",
+                        "--plain",
+                        "--no-legend",
+                        "--no-pager",
+                    ],
+                    READ_LIMIT,
+                )
                 .unwrap_or_default();
                 Ok(merge(&units, &files))
             }
@@ -88,13 +113,16 @@ impl Source {
         match self {
             Self::Sample => sample::details(name).ok_or(ServicesError::NotFound),
             Self::Systemd => {
-                let text = systemctl::run(&[
+                let text = systemctl::run(
+                    &[
                     "show",
                     "--no-pager",
                     "--property=Id,Description,LoadState,ActiveState,SubState,UnitFileState,MainPID,MemoryCurrent,ActiveEnterTimestamp,FragmentPath,Result,NRestarts",
                     "--",
                     name,
-                ])?;
+                ],
+                    READ_LIMIT,
+                )?;
                 parse_show(&text).ok_or(ServicesError::NotFound)
             }
         }
@@ -120,6 +148,43 @@ pub fn check_name(name: &str) -> Result<(), ServicesError> {
         return Err(ServicesError::InvalidName);
     }
     Ok(())
+}
+
+/// The units RackDesk itself runs as. Stopping one from the UI would end
+/// the session that asked for it, with no way back in the browser.
+const OWN_UNITS: [&str; 2] = ["rackdeskd.service", "rackdesk-root.service"];
+
+/// Checks an action before it is run: the unit name, and the rule that the
+/// units of RackDesk can't be stopped or disabled. A restart is allowed.
+pub fn check_action(action: ServiceAction, name: &str) -> Result<(), ServicesError> {
+    check_name(name)?;
+    let ends_it = matches!(action, ServiceAction::Stop | ServiceAction::Disable);
+    if ends_it && OWN_UNITS.contains(&name) {
+        return Err(ServicesError::Protected);
+    }
+    Ok(())
+}
+
+/// Does 1 action on 1 service of this machine. It needs root. `name` comes
+/// from a request and is checked here, whatever the caller checked before.
+///
+/// `start`, `stop` and `restart` return when systemd has done the job.
+/// `enable` and `disable` change what happens at the next start of the
+/// machine. They do not start or stop the service now.
+pub fn act(action: ServiceAction, name: &str) -> Result<(), ServicesError> {
+    check_action(action, name)?;
+    let verb = match action {
+        ServiceAction::Start => "start",
+        ServiceAction::Stop => "stop",
+        ServiceAction::Restart => "restart",
+        ServiceAction::Enable => "enable",
+        ServiceAction::Disable => "disable",
+    };
+    match systemctl::run(&[verb, "--no-pager", "--", name], ACTION_LIMIT) {
+        Ok(_) => Ok(()),
+        Err(Failure::Exit(detail)) => Err(ServicesError::ActionFailed(detail)),
+        Err(Failure::NotRun(detail)) => Err(ServicesError::Unavailable(detail)),
+    }
 }
 
 fn state_of(active: &str) -> ServiceState {
@@ -395,6 +460,30 @@ rsync.service      disabled  enabled
             (rsync.state, rsync.enabled.as_str()),
             (ServiceState::Inactive, "disabled")
         );
+    }
+
+    #[test]
+    fn an_action_is_refused_before_any_program_starts() {
+        use ServiceAction::*;
+        // A bad name: the answer is about the name, so no `systemctl` ran.
+        for action in [Start, Stop, Restart, Enable, Disable] {
+            for bad in ["--now.service", "*.service", "a b.service", "nginx"] {
+                assert!(
+                    matches!(act(action, bad), Err(ServicesError::InvalidName)),
+                    "{action:?} {bad}"
+                );
+            }
+        }
+        // The units of RackDesk can be restarted, not stopped or disabled.
+        for own in OWN_UNITS {
+            for action in [Stop, Disable] {
+                assert!(matches!(act(action, own), Err(ServicesError::Protected)));
+            }
+            for action in [Start, Restart, Enable] {
+                assert!(check_action(action, own).is_ok());
+            }
+        }
+        assert!(check_action(Stop, "nginx.service").is_ok());
     }
 
     #[test]

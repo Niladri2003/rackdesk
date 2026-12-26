@@ -1,6 +1,7 @@
 # The RackDesk root program. It runs as root and does a fixed list of actions for
 # the RackDesk server: file details, permissions, owner, reading a protected
-# file, and starting a terminal shell. It has no network port.
+# file, starting a terminal shell, and start, stop, restart, enable and
+# disable of a systemd service. It has no network port.
 #
 # It is not enabled by default. The installer enables it with --with-root or
 # --shell-user. Settings are in /etc/rackdesk/rackdesk.env.

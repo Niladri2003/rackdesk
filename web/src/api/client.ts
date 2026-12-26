@@ -19,6 +19,7 @@ import type { ChangePasswordRequest } from './generated/ChangePasswordRequest'
 import type { ChangeUsernameRequest } from './generated/ChangeUsernameRequest'
 import type { Conflict } from './generated/Conflict'
 import type { LoginRequest } from './generated/LoginRequest'
+import type { ServiceAction } from './generated/ServiceAction'
 import type { ServiceDetails } from './generated/ServiceDetails'
 import type { ServiceList } from './generated/ServiceList'
 import type { ServerInfo } from './generated/ServerInfo'
@@ -100,6 +101,7 @@ export const api = {
   services: {
     list: (signal?: AbortSignal) => request<ServiceList>('GET', '/api/v1/services', undefined, signal),
     unit: (name: string) => request<ServiceDetails>('GET', `/api/v1/services/unit?${new URLSearchParams({ name })}`),
+    act: (name: string, action: ServiceAction) => request<void>('POST', '/api/v1/services/action', { name, action }),
   },
   fs: {
     list: (query: ListQuery, signal?: AbortSignal) => request<DirListing>('GET', `/api/v1/fs/list?${listParams(query)}`, undefined, signal),

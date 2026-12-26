@@ -21,6 +21,9 @@ test('Services lists the failed unit first, filters, and shows the details of a 
   await expect(details).toContainText('812')
   await expect(details).toContainText('/etc/systemd/system/nginx.service')
   await expect(win).toHaveAttribute('aria-label', 'Services - nginx.service')
+  // The test server has no root program: the actions are shown and disabled.
+  await expect(details.getByRole('button', { name: 'Restart' })).toBeDisabled()
+  await expect(details).toContainText('does not run rackdesk-root')
 
   await details.getByRole('button', { name: 'Close details' }).click()
   await expect(details).toHaveCount(0)

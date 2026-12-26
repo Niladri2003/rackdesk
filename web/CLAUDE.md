@@ -2,7 +2,7 @@
 
 Read the root `CLAUDE.md` first. This file covers the React app in `web/`.
 
-**Status:** the desktop shell, Settings, the file browser (read and write), the file preview, the text editor, the terminal and Services (read only) are built. The look follows the accepted design ("Shelf" direction: a rail on the left edge).
+**Status:** the desktop shell, Settings, the file browser (read and write), the file preview, the text editor, the terminal and Services (list, details and actions) are built. The look follows the accepted design ("Shelf" direction: a rail on the left edge).
 
 ## Commands
 ```sh
