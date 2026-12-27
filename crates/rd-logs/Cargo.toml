@@ -1,0 +1,17 @@
+[package]
+name = "rd-logs"
+description = "Reads the system journal: the journalctl arguments and the parser of its lines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rd-api.workspace = true
+rd-services.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

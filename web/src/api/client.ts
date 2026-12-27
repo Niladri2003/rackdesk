@@ -19,6 +19,7 @@ import type { ChangePasswordRequest } from './generated/ChangePasswordRequest'
 import type { ChangeUsernameRequest } from './generated/ChangeUsernameRequest'
 import type { Conflict } from './generated/Conflict'
 import type { LoginRequest } from './generated/LoginRequest'
+import type { LogSummary } from './generated/LogSummary'
 import type { ServiceAction } from './generated/ServiceAction'
 import type { ServiceDetails } from './generated/ServiceDetails'
 import type { ServiceList } from './generated/ServiceList'
@@ -98,6 +99,10 @@ export const api = {
     request<SessionInfo>('POST', '/api/v1/session/username', body),
   serverInfo: () => request<ServerInfo>('GET', '/api/v1/server'),
   audit: () => request<AuditEntry[]>('GET', '/api/v1/audit'),
+  logs: {
+    /** The log lines themselves come over a WebSocket. See `useLogStream`. */
+    summary: (sinceSecs: number, signal?: AbortSignal) => request<LogSummary>('GET', `/api/v1/logs/summary?since_secs=${sinceSecs}`, undefined, signal),
+  },
   services: {
     list: (signal?: AbortSignal) => request<ServiceList>('GET', '/api/v1/services', undefined, signal),
     unit: (name: string) => request<ServiceDetails>('GET', `/api/v1/services/unit?${new URLSearchParams({ name })}`),

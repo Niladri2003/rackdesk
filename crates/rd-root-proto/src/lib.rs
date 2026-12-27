@@ -12,6 +12,8 @@
 //!   action or an unknown field is an error, not something to ignore.
 //! - The answer to `Read` is a frame with [`Response::Data`], then the raw
 //!   bytes of the file part.
+//! - After `Journal` is answered with `Ok`, the connection carries the
+//!   output of `journalctl` until the server closes it.
 //! - After `Shell` is answered with `Ok`, the connection is the terminal:
 //!   the root program sends the output of the shell as raw bytes, and the server
 //!   sends stream frames (see [`write_stream_frame`]) with input and with
@@ -57,6 +59,10 @@ pub enum Request {
         action: rd_api::ServiceAction,
         name: String,
     },
+    /// Reads the system journal. After `Ok`, the connection carries the
+    /// output of `journalctl` as raw bytes: 1 JSON object per line. The
+    /// server sends nothing more. It closes the connection to end the read.
+    Journal { query: rd_api::LogQuery },
 }
 
 impl Request {
@@ -70,6 +76,7 @@ impl Request {
             Request::Read { .. } => "read",
             Request::Shell { .. } => "shell",
             Request::Service { .. } => "service",
+            Request::Journal { .. } => "journal",
         }
     }
 
@@ -78,6 +85,7 @@ impl Request {
         match self {
             Request::Ping | Request::Shell { .. } => "",
             Request::Service { name, .. } => name,
+            Request::Journal { query } => query.unit.as_deref().unwrap_or(""),
             Request::Stat { path }
             | Request::Chmod { path, .. }
             | Request::Chown { path, .. }

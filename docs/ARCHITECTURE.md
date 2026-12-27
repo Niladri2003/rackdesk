@@ -7,6 +7,7 @@
 | `crates/rd-fs` | Rust | All file access, confined beneath one root (cap-std) |
 | `crates/rd-auth` | Rust | Accounts: initial password, argon2id, credential store, sessions in memory, limit on password guessing |
 | `crates/rd-services` | Rust (no async) | Reads the systemd service units by running `systemctl`. The root program uses it to change a service |
+| `crates/rd-logs` | Rust (no async) | Builds the `journalctl` command for the root program, parses its lines, computes the fold key of a message and counts errors and warnings |
 | `crates/rackdeskd` | Rust (tokio + axum) | The server: HTTP API, WebSockets (terminal from M6), embedded UI |
 | `crates/rd-root-proto` | Rust | The messages between the server and the root program, and their framing |
 | `crates/rackdesk-root` | Rust (no async) | Small root program for a fixed list of actions: stat, chmod, chown, read, and start, stop, restart, enable and disable of a service. From M6 it also starts the terminal's shell as a configured Linux user |
@@ -22,10 +23,11 @@ rackdeskd (user "rackdesk", unprivileged from M5)
    ├── auth: session cookie -> account. Every API route outside `/session` needs a session
    ├── rd-fs::Root ──► files beneath the configured root
    ├── rd-services ──► `systemctl`, read only, while a Services window asks
+   ├── rd-logs ──► parses and counts journal lines that the root program sends
    ├── app runner (v2+) ──► terminal programs, local web UIs, GUI apps
    │  unix socket, SO_PEERCRED (M5)
    ▼
-rackdesk-root (root): chmod/chown, privileged reads, services. An allowlist, nothing else
+rackdesk-root (root): chmod/chown, privileged reads, services, `journalctl`. An allowlist, nothing else
 ```
 
 ## UI: windows are generic
@@ -106,3 +108,19 @@ Paths are those of `install.sh`. The `.deb` and `.rpm` packages use `/usr/bin` a
 - Metrics are sampled only while a window is subscribed to them.
 - Apps run only while their window is open (v2+).
 - The frontend's size affects only the first download (assets are cached immutably by content hash), not server RAM.
+
+## Logs
+
+The journal of other services can be read by root only, so every read goes through `rackdesk-root`.
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/logs/summary?since_secs=` | 1 read of the warnings and errors of the time range, newest first. The server counts them by source and by time and sends counts and 1 message per source. No log lines. At most 20,000 lines and 5 s. At most 2 run at once |
+| `GET /api/v1/logs` (WebSocket) | The lines of 1 source, or of the whole journal. At most 1,000 lines first, then new lines if `follow` is set. At most 6 streams at once |
+
+- The root program gets a `Journal` request with a checked query. It starts `journalctl` with fixed arguments and sends its output as it is. The connection is the stream. When the server closes it, the root program stops `journalctl`.
+- A query holds a unit name (checked characters and a fixed list of endings), or `kernel`, a level from a fixed list, and numbers. No free text reaches the command.
+- The server parses the lines without root. It removes terminal colour codes and gives each line a fold key: a hash of the message without its addresses, UUIDs, long hex texts and numbers of 2 or more digits. The UI shows lines with the same source, level and key as 1 row.
+- Nothing reads the journal without a request. The summary runs when a Logs window opens, on Refresh and on a change of the time range. A stream is open only while a window shows that source.
+- The WebSocket checks the session and the origin itself, and checks every 30 s that the session still exists.
+- Demo mode answers from sample lines and runs no program.

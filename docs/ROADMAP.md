@@ -141,6 +141,7 @@ The order puts the read-only work first. Each later milestone uses the one befor
 - A unit name from a request is checked against the characters systemd allows before it reaches the command.
 - The Services app: a table with a filter, a refresh button and a details pane. It reads the list when the window opens and on refresh. Nothing reloads it by itself.
 - Services search provider: find a unit by name from the one search.
+- 2 groups in the list. "Your services": units an admin turns on and off, and every failed unit. "System services": parts of systemd and of the base system, folded by default. The rule is a guess from the unit file state and the name.
 - Demo mode shows sample services and never runs `systemctl`.
 - Known limit: the server needs the D-Bus system bus (`dbus` package) to reach systemd as an unprivileged user.
 - Not in this milestone: start, stop, restart, enable and disable (M9), timers, sockets and other unit types, and units of a user session.
@@ -157,11 +158,18 @@ The order puts the read-only work first. Each later milestone uses the one befor
 - Known limit: a start is reported as done when systemd has started the process. A service that fails a moment later shows as failed in the list, after the message "started".
 - **Done when:** the actions are covered by the tests of the root program, with a CSRF test and an unauthenticated test for the route. ✅ (Also checked by hand: all 5 actions on real units, with an installed server and root program under systemd 252.)
 
-### M10: Logs
-- A live tail of journald over a WebSocket, with filters for unit, level and time, and a search. Log files are read through `rd-fs`.
-- The stream runs only while a Logs window is open.
-- A service opens its logs.
-- **Done when:** tests cover the unauthenticated and cross-origin WebSocket, and the end of the `journalctl` process when the window closes.
+### M10: Logs ✅
+- Logs opens on an overview of problems, not on a stream: the number of errors and warnings in 1 hour, 24 hours or 7 days, a bar chart over that time, and a table of the sources with problems, errors first.
+- The overview comes from 1 summary route. The server reads the journal once through `rackdesk-root`, counts, and sends no log lines. The read has a limit on lines and on time. It runs when the window opens, on Refresh and on a change of the time range. Nothing repeats it.
+- A stream is always of 1 source, over a WebSocket, and starts at the level "warnings and up". The filters are level and time, plus a search in the loaded lines. The whole journal is the last entry in the sidebar.
+- Lines that say the same thing are folded into 1 row with a count. The server computes the fold key.
+- The stream runs only while a Logs window shows that source.
+- A service opens its logs, and Logs opens a service.
+- **Not in this milestone:** log files in the sidebar (they still open in Preview), the process id of a line, "lines around a time", and "other sources at this time".
+- Reading the journal needs `rackdesk-root`. Without it, Logs says so and shows no lines. Each read is in the audit log as `root.journal.read` or `root.journal.summary`.
+- A summary reads at most 20,000 lines, newest first, for at most 5 s. When it stops at a limit, the page says since when it counts. A stream sends at most 1,000 lines first.
+- Known limits: the entry "systemd" shows every line that systemd wrote, also those about other units, and those are counted under the other unit in the overview. A source without a unit (for example `sudo`) is in the table but has no stream of its own. While following, a new line that equals an older one joins the older row.
+- **Done when:** tests cover the unauthenticated and cross-origin WebSocket, the summary route without a session, the line limit of the summary, the fold key, and the end of the `journalctl` process when the window closes. ✅ (Also checked by hand on a real journal in a container with systemd: the summary, a stream with Follow during a restart of nginx, and that no `journalctl` process is left after the window goes back to the overview.)
 
 ### M11: System monitor
 - CPU, memory, disk, network and processes, read from `/proc` while the window is open. "End process" for processes of the service user, and through `rackdesk-root` for others.

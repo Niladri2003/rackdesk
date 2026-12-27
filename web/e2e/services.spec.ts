@@ -10,9 +10,14 @@ test.beforeEach(async ({ page }) => {
 test('Services lists the failed unit first, filters, and shows the details of a unit', async ({ page }) => {
   await railButton(page, 'Services').click()
   const win = windowOf(page, 'Services')
-  const rows = win.getByRole('table').locator('tbody tr')
+  const rows = win.getByRole('table').locator('tbody tr.svc-row')
   await expect(rows.first()).toContainText('backup.service')
   await expect(rows.first()).toContainText('Failed')
+
+  // Parts of the system are in a folded group below.
+  await expect(rows.filter({ hasText: 'systemd-journald.service' })).toHaveCount(0)
+  await win.getByRole('button', { name: /^System services/ }).click()
+  await expect(rows.filter({ hasText: 'systemd-journald.service' })).toHaveCount(1)
 
   await win.getByRole('searchbox').fill('web server')
   await expect(rows).toHaveCount(1)

@@ -17,4 +17,10 @@ sub: string,
  * The state of the unit file, such as "enabled", "disabled" or "static".
  * Empty if systemd did not report one.
  */
-enabled: string, };
+enabled: string, 
+/**
+ * True for a part of systemd or of the base system, such as
+ * "systemd-journald.service". The UI lists these apart, folded. A
+ * failed unit is never marked: it is always shown.
+ */
+system: boolean, };

@@ -22,6 +22,12 @@ const HASHES_AT_ONCE: usize = 2;
 const SEARCHES_AT_ONCE: usize = 2;
 /// How many reads of the services run at once. Each one starts a program.
 const SERVICE_READS_AT_ONCE: usize = 2;
+/// How many log streams are open at once. Each one holds a connection to
+/// the root program and a `journalctl` process.
+const LOG_STREAMS_AT_ONCE: usize = 6;
+/// How many summaries of the journal are read at once. Each one reads up
+/// to 20,000 lines.
+const LOG_SUMMARIES_AT_ONCE: usize = 2;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -58,6 +64,8 @@ struct Inner {
     files: Arc<Root>,
     searches: Semaphore,
     service_reads: Semaphore,
+    log_streams: Arc<Semaphore>,
+    log_summaries: Semaphore,
     audit: AuditLog,
     root: Option<RootClient>,
     terminals: Terminals,
@@ -122,6 +130,8 @@ impl AppState {
             files: Arc::new(files),
             searches: Semaphore::new(SEARCHES_AT_ONCE),
             service_reads: Semaphore::new(SERVICE_READS_AT_ONCE),
+            log_streams: Arc::new(Semaphore::new(LOG_STREAMS_AT_ONCE)),
+            log_summaries: Semaphore::new(LOG_SUMMARIES_AT_ONCE),
             audit,
             root,
             terminals: Terminals::default(),
@@ -151,6 +161,21 @@ impl AppState {
             .acquire()
             .await
             .map_err(ApiErr::internal)
+    }
+
+    /// Waits for a free slot to read a summary of the journal.
+    pub async fn log_summary_permit(&self) -> Result<SemaphorePermit<'_>, ApiErr> {
+        self.0
+            .log_summaries
+            .acquire()
+            .await
+            .map_err(ApiErr::internal)
+    }
+
+    /// Takes a place for a log stream. `None` if all places are in use. The
+    /// place is free again when the permit is dropped.
+    pub fn log_stream_permit(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
+        Arc::clone(&self.0.log_streams).try_acquire_owned().ok()
     }
 
     /// The root program, if this server has one.

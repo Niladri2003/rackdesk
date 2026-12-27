@@ -13,6 +13,7 @@ pub mod error;
 pub mod files;
 pub mod files_write;
 pub mod ids;
+pub mod logs;
 pub mod perms;
 pub mod root;
 pub mod services;
@@ -51,6 +52,8 @@ pub fn router(state: AppState) -> Router {
         .route("/server", get(server_info))
         .route("/audit", get(audit::recent))
         .route("/term", get(term::connect))
+        .route("/logs", get(logs::connect))
+        .route("/logs/summary", get(logs::summary))
         .route("/services", get(services::list))
         .route("/services/unit", get(services::unit))
         .route("/services/action", post(services::action))

@@ -1,12 +1,13 @@
 // The Services app: the systemd service units of the server, failed ones
 // first. The list is read when the window opens and when the user asks for a
 // refresh. Nothing reloads it by itself.
-import { CircleAlert, RefreshCw, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleAlert, RefreshCw, ScrollText, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiFailure } from '../../api/client'
 import type { ServiceAction } from '../../api/generated/ServiceAction'
 import type { ServiceDetails } from '../../api/generated/ServiceDetails'
 import type { ServiceList } from '../../api/generated/ServiceList'
+import type { ServiceUnit } from '../../api/generated/ServiceUnit'
 import { errorText, t } from '../../i18n'
 import { useShell } from '../../shell/context'
 import { choose } from '../../shell/dialog'
@@ -70,6 +71,45 @@ export function Services({ params, setParams }: AppProps) {
     (u) => (!onlyFailed || u.state === 'failed') && (!needle || `${u.name} ${u.description}`.toLowerCase().includes(needle)),
   )
   const failed = units.filter((u) => u.state === 'failed').length
+  // Parts of systemd and of the base system are listed apart and folded, so
+  // the services an admin manages are seen first. The group opens for a
+  // filter, and for a selected unit that is in it.
+  const mine = shown.filter((u) => !u.system)
+  const system = shown.filter((u) => u.system)
+  const systemOpen = params.system === '1' || needle !== '' || onlyFailed || system.some((u) => u.name === selected)
+  const visible = mine.length + (systemOpen ? system.length : 0)
+
+  const row = (u: ServiceUnit) => (
+    // A click anywhere on the row selects it. The name is a button, so the
+    // keyboard can do the same: its click reaches the row too.
+    <tr
+      className="svc-row"
+      key={u.name}
+      data-selected={u.name === selected}
+      ref={u.name === selected ? selectedRow : undefined}
+      onClick={() => {
+        // The end of a text selection is not a click on the row.
+        if (window.getSelection()?.toString()) return
+        setParams({ unit: u.name === selected ? '' : u.name })
+      }}
+    >
+      <th scope="row">
+        <button type="button" className="svc-name mono" aria-pressed={u.name === selected}>
+          {u.name}
+        </button>
+      </th>
+      <td>
+        <span className="svc-state" data-state={u.state}>
+          {s.state[u.state]}
+        </span>
+        <span className="muted"> {u.sub}</span>
+      </td>
+      <td>{u.enabled || s.none}</td>
+      <td className="svc-description" title={u.description}>
+        {u.description}
+      </td>
+    </tr>
+  )
 
   return (
     <div className="svc">
@@ -119,45 +159,40 @@ export function Services({ params, setParams }: AppProps) {
                   <th scope="col">{s.colDescription}</th>
                 </tr>
               </thead>
-              <tbody>
-                {shown.map((u) => (
-                  // A click anywhere on the row selects it. The name is a
-                  // button, so the keyboard can do the same: its click
-                  // reaches the row too.
-                  <tr
-                    key={u.name}
-                    data-selected={u.name === selected}
-                    ref={u.name === selected ? selectedRow : undefined}
-                    onClick={() => {
-                      // The end of a text selection is not a click on the row.
-                      if (window.getSelection()?.toString()) return
-                      setParams({ unit: u.name === selected ? '' : u.name })
-                    }}
-                  >
-                    <th scope="row">
-                      <button type="button" className="svc-name mono" aria-pressed={u.name === selected}>
-                        {u.name}
+              {mine.length > 0 && (
+                <tbody>
+                  <tr className="svc-group">
+                    <th colSpan={4} scope="colgroup">
+                      {s.groupMine(mine.length)}
+                    </th>
+                  </tr>
+                  {mine.map(row)}
+                </tbody>
+              )}
+              {system.length > 0 && (
+                <tbody>
+                  <tr className="svc-group">
+                    <th colSpan={4} scope="colgroup">
+                      <button
+                        type="button"
+                        className="svc-group-toggle"
+                        aria-expanded={systemOpen}
+                        onClick={() => setParams({ system: systemOpen ? '' : '1' })}
+                      >
+                        {systemOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                        {s.groupSystem(system.length)}
                       </button>
                     </th>
-                    <td>
-                      <span className="svc-state" data-state={u.state}>
-                        {s.state[u.state]}
-                      </span>
-                      <span className="muted"> {u.sub}</span>
-                    </td>
-                    <td>{u.enabled || s.none}</td>
-                    <td className="svc-description" title={u.description}>
-                      {u.description}
-                    </td>
                   </tr>
-                ))}
-              </tbody>
+                  {systemOpen && system.map(row)}
+                </tbody>
+              )}
             </table>
           </div>
         )}
         {list !== null && (
           <p className="muted small" role="status">
-            {s.shown(shown.length, failed)}
+            {s.shown(visible, units.length, failed)}
           </p>
         )}
       </div>
@@ -188,7 +223,7 @@ function actionsFor(d: ServiceDetails): ServiceAction[] {
 }
 
 function Details({ name, version, canAct, onChanged, onClose }: DetailsProps) {
-  const { sessionEnded } = useShell()
+  const { sessionEnded, openApp } = useShell()
   const [busy, setBusy] = useState(false)
   const act = async (action: ServiceAction) => {
     if (action === 'stop' || action === 'disable') {
@@ -263,6 +298,10 @@ function Details({ name, version, canAct, onChanged, onClose }: DetailsProps) {
             ))}
           </div>
           {!canAct && <p className="muted small">{s.actions.noRoot}</p>}
+          <button type="button" className="btn svc-logs" onClick={() => openApp('logs', { source: name })}>
+            <ScrollText size={14} aria-hidden="true" />
+            {s.actions.logs}
+          </button>
           <dl>
             {rows.map(([label, value]) => (
               <div key={label}>

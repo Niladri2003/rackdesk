@@ -118,6 +118,7 @@ fn unit(row: &Row) -> ServiceUnit {
         state: row.2,
         sub: row.3.to_owned(),
         enabled: row.4.to_owned(),
+        system: false,
     }
 }
 
@@ -129,7 +130,7 @@ pub(crate) fn details(name: &str) -> Option<ServiceDetails> {
     let row = ROWS.iter().find(|row| row.0 == name)?;
     let running = row.5 != 0;
     Some(ServiceDetails {
-        unit: unit(row),
+        unit: crate::grouped(unit(row)),
         main_pid: running.then_some(row.5),
         memory_bytes: running.then_some(row.6),
         active_since: running.then_some(SINCE),

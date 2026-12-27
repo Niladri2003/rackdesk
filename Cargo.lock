@@ -1138,6 +1138,7 @@ dependencies = [
  "pty-process",
  "rd-api",
  "rd-fs",
+ "rd-logs",
  "rd-root-proto",
  "rd-services",
  "rustix",
@@ -1162,6 +1163,7 @@ dependencies = [
  "rd-api",
  "rd-auth",
  "rd-fs",
+ "rd-logs",
  "rd-root-proto",
  "rd-services",
  "rust-embed",
@@ -1262,6 +1264,16 @@ dependencies = [
  "tempfile",
  "thiserror",
  "zip",
+]
+
+[[package]]
+name = "rd-logs"
+version = "0.0.1"
+dependencies = [
+ "rd-api",
+ "rd-services",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

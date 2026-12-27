@@ -1,0 +1,536 @@
+/* The Logs app: a sidebar of sources, then the overview or the lines of 1
+   source, then the details of a selected row. The table, the group
+   headings and the details pane follow services.css. */
+
+.logs {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-height: 0;
+  user-select: text;
+}
+
+/* ---------- Sidebar ---------- */
+
+.logs-side {
+  width: 210px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 10px;
+  overflow-y: auto;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+}
+.logs-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.logs-nav:hover {
+  background: var(--hover);
+}
+.logs-nav[aria-current='page'] {
+  background: var(--sel);
+  font-weight: 600;
+  color: var(--text);
+}
+.logs-nav-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The count is words ("14 errors"). The colour only repeats it. */
+.logs-nav-count {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 400;
+}
+.logs-nav-count[data-tone='error'] {
+  font-weight: 600;
+  color: var(--danger);
+}
+.logs-group {
+  margin: 14px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.logs-side-end {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Shared parts of both screens ---------- */
+
+.logs-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.logs-overview {
+  gap: 14px;
+  overflow-y: auto;
+}
+.logs-top,
+.logs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.logs-top h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.logs-overview .logs-top h1 {
+  flex: 1 1 200px;
+}
+.logs-main p {
+  margin: 0;
+}
+.logs-note {
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--acc-soft);
+}
+.logs-main .alert .btn {
+  margin-left: auto;
+  height: 28px;
+}
+.logs-nowrap {
+  white-space: nowrap;
+}
+.logs-link {
+  min-height: 24px;
+  padding: 0 2px;
+  border-radius: var(--radius-xs);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.logs-link:hover {
+  background: var(--hover);
+}
+
+/* A group of buttons of which 1 is chosen. */
+.logs-choice {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.logs-choice button {
+  height: 30px;
+  padding: 0 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.logs-choice button + button {
+  border-left: 1px solid var(--line);
+}
+.logs-choice button:hover {
+  background: var(--hover);
+}
+.logs-choice button[aria-pressed='true'] {
+  background: var(--sel);
+  font-weight: 600;
+}
+.logs-choice button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- Screen 1: the overview ---------- */
+
+.logs-fine {
+  padding: 28px 0;
+  font-size: 14px;
+}
+.logs-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.logs-numbers {
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.logs-number {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.logs-number[data-tone='error'] {
+  color: var(--danger);
+}
+.logs-chart {
+  flex: 999 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.logs-legend,
+.logs-axis {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.logs-axis {
+  justify-content: space-between;
+}
+.logs-legend span[data-tone]::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+.logs-per {
+  margin-left: auto;
+}
+.logs-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+}
+/* Errors are stacked on top of warnings. */
+.logs-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+/* The 2 colours differ in lightness, not only in hue. */
+.logs-bar [data-tone='error'],
+.logs-legend [data-tone='error']::before {
+  background: var(--danger);
+}
+.logs-bar [data-tone='warning'],
+.logs-legend [data-tone='warning']::before {
+  background: var(--warn);
+}
+
+.logs-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.logs-problems h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.logs-frame {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.logs-sources {
+  width: 100%;
+  /* Below this width the table scrolls sideways in its frame. */
+  min-width: 640px;
+  border-collapse: collapse;
+}
+.logs-sources th,
+.logs-sources td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-2);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+.logs-sources thead th {
+  background: var(--side);
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.logs-sources tbody tr:last-child th,
+.logs-sources tbody tr:last-child td {
+  border-bottom: 0;
+}
+.logs-sources tbody th {
+  width: 22%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.logs-sources tr[data-opens='true'] {
+  cursor: pointer;
+}
+.logs-sources tr[data-opens='true']:hover {
+  background: var(--hover);
+}
+.logs-sources td[data-tone='error'] {
+  font-weight: 600;
+  color: var(--danger);
+}
+/* The message is cut after 2 lines. */
+.logs-top-message {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Screen 2: one source ---------- */
+
+.logs-to-services {
+  margin-left: auto;
+}
+.logs-find {
+  flex: 1 1 140px;
+  min-width: 0;
+  height: 32px;
+}
+.logs-follow {
+  gap: 7px;
+}
+.logs-follow[aria-pressed='true'] {
+  border-color: var(--acc);
+  background: var(--acc-soft);
+  font-weight: 600;
+}
+.logs-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.logs-empty {
+  padding: 20px 0;
+}
+
+.logs-table {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.logs-head,
+.logs-row {
+  display: grid;
+  grid-template-columns: 138px 70px minmax(0, 1fr);
+  gap: 0 12px;
+  padding: 7px 12px;
+}
+.logs-head {
+  background: var(--side);
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+.logs-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* Only the rows in view exist. Each one is measured, because a message
+   wraps. */
+.logs-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  border-bottom: 1px solid var(--line-2);
+  cursor: pointer;
+}
+.logs-row:hover {
+  background: var(--hover);
+}
+.logs-row[aria-current='true'],
+.logs-row[aria-current='true']:hover {
+  background: var(--sel);
+}
+.logs-row:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+}
+/* A line of an opened row. */
+.logs-row[data-row='line'] {
+  background: var(--side);
+}
+.logs-row[data-row='line'] .logs-level {
+  visibility: hidden;
+}
+.logs-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* The level is a word. The colour only repeats it. A warning has the text
+   colour: the warning colour is too light for small text. */
+.logs-level[data-level='error'] {
+  font-weight: 600;
+  color: var(--danger);
+}
+.logs-level[data-level='info'] {
+  color: var(--muted);
+}
+.logs-cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.logs-of {
+  font-size: 12px;
+}
+.logs-message {
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.logs-fold {
+  /* 24 px is the smallest target size that WCAG 2.2 allows. */
+  min-height: 24px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--win);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.logs-fold:hover {
+  background: var(--hover);
+}
+.logs-new {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--win);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+.logs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 24px;
+}
+.logs-foot-end {
+  margin-left: auto;
+}
+
+/* ---------- Details of the selected row ---------- */
+
+.logs-details {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  background: var(--side);
+  border-left: 1px solid var(--line);
+}
+.logs-details header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.logs-details h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.logs-full {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--win);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.logs-details dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.logs-details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.logs-details dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.logs-copy {
+  align-self: flex-start;
+}
+
+/* A narrow window: the sidebar goes above the main part, and the details
+   pane below it. */
+@media (max-width: 1023px) {
+  .logs {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .logs-side,
+  .logs-details {
+    width: auto;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+  .logs-details {
+    border-top: 1px solid var(--line);
+  }
+  .logs-main {
+    flex: none;
+    overflow: visible;
+  }
+  .logs-stream .logs-table {
+    flex: none;
+    height: 60vh;
+  }
+}

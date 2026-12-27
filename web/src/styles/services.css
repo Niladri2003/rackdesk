@@ -81,10 +81,10 @@
   text-align: left;
   font-weight: 400;
 }
-.svc-table tbody tr {
+.svc-table tr.svc-row {
   cursor: pointer;
 }
-.svc-table tbody tr:hover {
+.svc-table tr.svc-row:hover {
   background: var(--hover);
 }
 .svc-table tr[data-selected='true'],
@@ -100,6 +100,28 @@
   text-align: left;
   cursor: pointer;
 }
+/* The header row of a group. */
+.svc-table .svc-group th {
+  padding: 6px 10px;
+  background: var(--side);
+  font-weight: 600;
+  font-size: 12px;
+}
+.svc-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: var(--radius-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.svc-group-toggle:hover {
+  background: var(--hover);
+}
+
 /* The description takes the room the other columns leave, and a longer
    text is cut. */
 .svc-description {
@@ -167,6 +189,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.svc-logs {
+  align-self: flex-start;
 }
 .svc-details p {
   margin: 0;

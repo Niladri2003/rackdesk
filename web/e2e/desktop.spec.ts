@@ -232,6 +232,21 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(services.getByRole('complementary')).toContainText('exit-code')
     await expectAccessible(page)
     await services.getByRole('button', { name: 'Close', exact: true }).click()
+    // Logs: the overview, the lines of a source with the details pane and
+    // an opened row, and a source with no lines.
+    await railButton(page, 'Logs').click()
+    const logs = windowOf(page, 'Logs')
+    await expect(logs.getByText('errors in 2 sources')).toBeVisible()
+    await expectAccessible(page)
+    await logs.getByRole('navigation', { name: 'Sources' }).getByRole('button', { name: /nginx/ }).click()
+    await logs.getByRole('button', { name: /show each$/ }).click()
+    await logs.locator('.logs-row').filter({ hasText: 'wp-login' }).click()
+    await expect(logs.getByRole('complementary')).toContainText('wp-login')
+    await expectAccessible(page)
+    await logs.getByRole('navigation', { name: 'Sources' }).getByRole('button', { name: 'postgresql' }).click()
+    await expect(logs.getByText('postgresql logged no error')).toBeVisible()
+    await expectAccessible(page)
+    await logs.getByRole('button', { name: 'Close', exact: true }).click()
     await railButton(page, 'Settings').click()
     const settings = windowOf(page, 'Settings')
     for (const section of ['Account', 'Appearance', 'Activity', 'About']) {

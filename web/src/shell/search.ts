@@ -139,14 +139,40 @@ const filesProvider: RemoteSearchProvider = async (query, signal) => {
 const SERVICES_KEPT_MS = 15_000
 let servicesKept: { at: number; units: ServiceUnit[] } | null = null
 
-const servicesProvider: RemoteSearchProvider = async (query, signal) => {
+async function keptServices(signal: AbortSignal): Promise<ServiceUnit[]> {
   if (!servicesKept || Date.now() - servicesKept.at > SERVICES_KEPT_MS) {
     servicesKept = { at: Date.now(), units: (await api.services.list(signal)).units }
   }
+  return servicesKept.units
+}
+
+// "Logs of nginx" for a unit name. It opens Logs at that unit.
+const logsProvider: RemoteSearchProvider = async (query, signal) => {
+  const units = await keptServices(signal)
+  return group(
+    t.search.groupLogs,
+    units
+      .filter((unit) => matches(query, unit.name))
+      .sort((a, b) => Number(a.system) - Number(b.system))
+      .slice(0, 4)
+      .map((unit) => ({
+        key: `logs:${unit.name}`,
+        title: t.search.logsOf(unit.name.replace(/\.service$/, '')),
+        detail: unit.description,
+        icon: APPS.logs.icon,
+        run: (shell) => shell.openApp('logs', { source: unit.name }),
+      })),
+  )
+}
+
+const servicesProvider: RemoteSearchProvider = async (query, signal) => {
+  const units = await keptServices(signal)
   return group(
     t.search.groupServices,
-    servicesKept.units
+    units
       .filter((unit) => matches(query, unit.name, unit.description))
+      // Services an admin manages come before parts of the system.
+      .sort((a, b) => Number(a.system) - Number(b.system))
       .slice(0, 8)
       .map((unit) => ({
         key: `service:${unit.name}`,
@@ -159,7 +185,7 @@ const servicesProvider: RemoteSearchProvider = async (query, signal) => {
 }
 
 const PROVIDERS: SearchProvider[] = [appsProvider, settingsProvider, actionsProvider]
-const REMOTE_PROVIDERS: RemoteSearchProvider[] = [filesProvider, servicesProvider]
+const REMOTE_PROVIDERS: RemoteSearchProvider[] = [filesProvider, servicesProvider, logsProvider]
 
 export async function searchRemote(rawQuery: string, signal: AbortSignal): Promise<SearchGroup[]> {
   const query = rawQuery.trim().toLowerCase()

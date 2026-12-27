@@ -419,6 +419,10 @@ pub struct ServiceUnit {
     /// The state of the unit file, such as "enabled", "disabled" or "static".
     /// Empty if systemd did not report one.
     pub enabled: String,
+    /// True for a part of systemd or of the base system, such as
+    /// "systemd-journald.service". The UI lists these apart, folded. A
+    /// failed unit is never marked: it is always shown.
+    pub system: bool,
 }
 
 /// Answer of `GET /api/v1/services`.
@@ -477,6 +481,125 @@ pub struct ServiceDetails {
     pub result: String,
     /// How many times systemd restarted the service.
     pub restarts: Option<u32>,
+}
+
+// ---------- Logs ----------
+
+/// The least severe level of the log lines that are wanted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LogLevel {
+    /// Errors and worse.
+    Error,
+    /// Warnings and worse.
+    Warning,
+    /// Everything but debug lines.
+    #[default]
+    Info,
+    /// Every line.
+    Debug,
+}
+
+/// Which lines of the system journal are wanted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct LogQuery {
+    /// Only lines of this systemd unit, such as "nginx.service", or "kernel"
+    /// for the lines of the kernel. `None`: every unit, and the kernel.
+    pub unit: Option<String>,
+    #[serde(default)]
+    pub level: LogLevel,
+    /// Only lines of the last this many seconds. `None`: no limit in time.
+    pub since_secs: Option<u32>,
+    /// At most this many of the newest lines are sent first.
+    pub lines: u16,
+    /// True to keep sending new lines as they are written.
+    pub follow: bool,
+    /// True to send the newest line first. A read that is stopped early
+    /// then holds the newest lines. Not used together with `follow`.
+    #[serde(default)]
+    pub newest_first: bool,
+}
+
+/// One line of the system journal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogLine {
+    /// When the line was written, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub time_ms: i64,
+    /// The unit that wrote it, such as "nginx.service". If the line has no
+    /// unit: the name of the program, or "kernel".
+    pub source: String,
+    /// The syslog level: 0 (emergency) to 7 (debug). 3 is an error, 4 a
+    /// warning, 6 the normal level.
+    pub level: u8,
+    pub message: String,
+    /// The fold key: lines of 1 source and 1 level that say the same thing
+    /// have the same key. It is a hash of the message without its
+    /// addresses, ids and numbers.
+    pub fold: String,
+}
+
+/// The errors and warnings of 1 part of the time range: 1 bar of the chart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogBucket {
+    /// The start of this part, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub start_ms: i64,
+    pub errors: u32,
+    pub warnings: u32,
+}
+
+/// The errors and warnings of 1 source in the time range.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogSourceSummary {
+    /// As `LogLine::source`.
+    pub source: String,
+    /// Lines of level 3 and of more severe levels.
+    pub errors: u32,
+    /// Lines of level 4.
+    pub warnings: u32,
+    /// The most frequent message, by fold key: the text of its first line.
+    pub top_message: String,
+    /// How many lines have the fold key of that message.
+    pub top_count: u32,
+    /// The time of the first and of the last of those lines, in Unix
+    /// milliseconds.
+    #[ts(type = "number")]
+    pub top_first_ms: i64,
+    #[ts(type = "number")]
+    pub top_last_ms: i64,
+    /// The time of the newest error or warning, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub last_ms: i64,
+}
+
+/// What went wrong in a time range: counts only, no log lines.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogSummary {
+    /// When the journal was read, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub read_at_ms: i64,
+    /// The time range that was asked for, in seconds.
+    pub since_secs: u32,
+    /// Set when the read stopped at its limit of lines or of time: the time
+    /// of the oldest line that was counted, in Unix milliseconds. Older
+    /// lines are not in the counts.
+    #[ts(type = "number | null")]
+    pub partial_since_ms: Option<i64>,
+    /// The length of 1 bucket, in seconds.
+    pub bucket_secs: u32,
+    /// Oldest first. The last one ends at `read_at_ms`.
+    pub buckets: Vec<LogBucket>,
+    /// Sources with at least 1 error or warning. Most errors first, then
+    /// most warnings.
+    pub sources: Vec<LogSourceSummary>,
 }
 
 /// Every error the API returns has this shape.

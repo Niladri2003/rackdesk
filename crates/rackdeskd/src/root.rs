@@ -75,6 +75,7 @@ fn from_root(code: &str, message: String) -> ApiErr {
         "service_protected" => (StatusCode::FORBIDDEN, "service_protected"),
         "service_action_failed" => (StatusCode::CONFLICT, "service_action_failed"),
         "services_unavailable" => (StatusCode::SERVICE_UNAVAILABLE, "services_unavailable"),
+        "logs_unavailable" => (StatusCode::SERVICE_UNAVAILABLE, "logs_unavailable"),
         other => {
             return ApiErr::internal(format!("the root program answered with {other}: {message}"))
         }
@@ -111,6 +112,45 @@ impl RootClient {
             }),
             Ok(_) => Err(ApiErr::internal(
                 "the root program gave an answer that does not fit a shell request",
+            )),
+            Err(e) => {
+                tracing::error!(error = %e, "the root program did not answer");
+                Err(ApiErr::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "root_program_unavailable",
+                    "rackdesk-root, the program for administrator actions, did not answer.",
+                ))
+            }
+        }
+    }
+}
+
+impl RootClient {
+    /// Asks the root program to read the journal. The returned socket
+    /// carries the output of `journalctl`. Dropping it ends the read.
+    pub async fn journal(&self, query: rd_api::LogQuery) -> Result<tokio::net::UnixStream, ApiErr> {
+        let socket = self.socket.clone();
+        let opened = tokio::task::spawn_blocking(move || -> Result<_, ProtoError> {
+            let mut stream = UnixStream::connect(&socket)?;
+            stream.set_read_timeout(Some(TIMEOUT))?;
+            stream.set_write_timeout(Some(TIMEOUT))?;
+            write_request(&mut stream, &Request::Journal { query })?;
+            let (response, _) = read_response(&mut stream)?;
+            // From here on the socket is used by the async runtime.
+            stream.set_read_timeout(None)?;
+            stream.set_write_timeout(None)?;
+            stream.set_nonblocking(true)?;
+            Ok((response, stream))
+        })
+        .await
+        .map_err(ApiErr::internal)?;
+        match opened {
+            Ok((Response::Ok, stream)) => {
+                tokio::net::UnixStream::from_std(stream).map_err(ApiErr::internal)
+            }
+            Ok((Response::Error { code, message }, _)) => Err(from_root(&code, message)),
+            Ok(_) => Err(ApiErr::internal(
+                "the root program gave an answer that does not fit a journal request",
             )),
             Err(e) => {
                 tracing::error!(error = %e, "the root program did not answer");

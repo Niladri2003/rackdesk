@@ -213,7 +213,58 @@ fn rank(state: ServiceState) -> u8 {
     }
 }
 
-fn sorted(mut units: Vec<ServiceUnit>) -> Vec<ServiceUnit> {
+/// Names that start like this are parts of systemd or of the base system.
+/// An admin does not manage them one by one.
+const SYSTEM_PREFIXES: [&str; 18] = [
+    "systemd-",
+    "getty@",
+    "getty-",
+    "serial-getty@",
+    "container-getty@",
+    "console-getty",
+    "autovt@",
+    "user@",
+    "user-runtime-dir@",
+    "dbus",
+    "initrd-",
+    "emergency",
+    "rescue",
+    "modprobe@",
+    "kmod",
+    "debug-shell",
+    "e2scrub",
+    "plymouth",
+];
+
+/// Decides if a unit is listed under "system services".
+///
+/// The rule is a guess from 2 facts, not something systemd reports:
+/// - A unit file state of "enabled" or "disabled" means the unit is made to
+///   be turned on and off by an admin. Other states ("static", "masked",
+///   "generated", none) mean other units start it.
+/// - A name with one of the prefixes above is a part of the system even
+///   when it can be enabled.
+///
+/// A failed unit is never a system unit here, so it is never folded away.
+fn is_system(unit: &ServiceUnit) -> bool {
+    if unit.state == ServiceState::Failed {
+        return false;
+    }
+    let switchable = matches!(
+        unit.enabled.as_str(),
+        "enabled" | "disabled" | "enabled-runtime"
+    );
+    !switchable || SYSTEM_PREFIXES.iter().any(|p| unit.name.starts_with(p))
+}
+
+/// Sets the `system` mark of a unit.
+pub(crate) fn grouped(mut unit: ServiceUnit) -> ServiceUnit {
+    unit.system = is_system(&unit);
+    unit
+}
+
+fn sorted(units: Vec<ServiceUnit>) -> Vec<ServiceUnit> {
+    let mut units: Vec<ServiceUnit> = units.into_iter().map(grouped).collect();
     units.sort_by(|a, b| {
         rank(a.state)
             .cmp(&rank(b.state))
@@ -253,6 +304,7 @@ fn parse_unit_line(line: &str) -> Option<ServiceUnit> {
         state: state_of(active),
         sub: sub.to_owned(),
         enabled: String::new(),
+        system: false,
     })
 }
 
@@ -305,6 +357,7 @@ fn merge(units_text: &str, files_text: &str) -> Vec<ServiceUnit> {
             state: ServiceState::Inactive,
             sub: "dead".to_owned(),
             enabled: state.to_owned(),
+            system: false,
         });
     }
     sorted(units)
@@ -323,13 +376,14 @@ fn parse_show(text: &str) -> Option<ServiceDetails> {
     }
     let path = get("FragmentPath");
     Some(ServiceDetails {
-        unit: ServiceUnit {
+        unit: grouped(ServiceUnit {
             name: get("Id").to_owned(),
             description: get("Description").to_owned(),
             state: state_of(get("ActiveState")),
             sub: get("SubState").to_owned(),
             enabled: get("UnitFileState").to_owned(),
-        },
+            system: false,
+        }),
         // 0 means "no main process".
         main_pid: get("MainPID").parse().ok().filter(|pid| *pid != 0),
         // systemd prints "[not set]" for a service that does not run.
@@ -455,6 +509,13 @@ rsync.service      disabled  enabled
         // A unit made from a template has the state of the template.
         assert_eq!(units[3].enabled, "enabled");
         assert_eq!(units[1].sub, "start-pre");
+        // Parts of the system are marked, but never a failed unit.
+        let system: Vec<&str> = units
+            .iter()
+            .filter(|u| u.system)
+            .map(|u| u.name.as_str())
+            .collect();
+        assert_eq!(system, ["getty@tty1.service", "apt-daily.service"]);
         let rsync = &units[6];
         assert_eq!(
             (rsync.state, rsync.enabled.as_str()),
@@ -484,6 +545,30 @@ rsync.service      disabled  enabled
             }
         }
         assert!(check_action(Stop, "nginx.service").is_ok());
+    }
+
+    #[test]
+    fn a_failed_unit_is_never_marked_as_a_system_unit() {
+        let unit = |name: &str, state, enabled: &str| {
+            grouped(ServiceUnit {
+                name: name.into(),
+                description: String::new(),
+                state,
+                sub: String::new(),
+                enabled: enabled.into(),
+                system: false,
+            })
+            .system
+        };
+        use ServiceState::*;
+        assert!(unit("systemd-journald.service", Active, "static"));
+        assert!(unit("systemd-timesyncd.service", Active, "enabled"));
+        assert!(unit("certbot.service", Inactive, "static"));
+        assert!(unit("old.service", Inactive, "masked"));
+        assert!(!unit("nginx.service", Active, "enabled"));
+        assert!(!unit("rsync.service", Inactive, "disabled"));
+        assert!(!unit("systemd-journald.service", Failed, "static"));
+        assert!(!unit("backup.service", Failed, ""));
     }
 
     #[test]

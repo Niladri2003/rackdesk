@@ -26,6 +26,7 @@
 //! there or to change its owner. Start the root program with the smallest files
 //! root that the admin needs.
 
+pub mod journal;
 mod shell;
 
 use rd_fs::{FsError, Root};
@@ -131,6 +132,8 @@ pub fn handle(root: &Root, request: &Request) -> (Response, Vec<u8>) {
                 }
             }
         },
+        // A journal read takes over the connection, like a shell.
+        Request::Journal { .. } => bad_request("a journal read is not a single request"),
         // A shell takes over the connection. `serve_connection` starts it.
         Request::Shell { .. } => bad_request("a shell is not a single request"),
         Request::Read { path, offset, len } => {
@@ -239,6 +242,17 @@ fn serve_connection(mut stream: UnixStream, root: &Root, options: &Options) {
             eprintln!(
                 "{}",
                 serde_json::json!({"action": "shell", "user": options.shell_user, "pid": peer_pid, "result": result})
+            );
+            return;
+        }
+        if let Request::Journal { query } = &request {
+            // The connection carries the journal from here on. It ends when
+            // the server closes it or `journalctl` ends.
+            let outcome = journal::run(stream, query);
+            let result = outcome.as_ref().err().map_or("ok", |e| e.as_str());
+            eprintln!(
+                "{}",
+                serde_json::json!({"action": "journal", "unit": query.unit, "follow": query.follow, "pid": peer_pid, "result": result})
             );
             return;
         }

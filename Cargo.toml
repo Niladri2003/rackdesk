@@ -6,6 +6,7 @@ members = [
     "crates/rd-auth",
     "crates/rd-root-proto",
     "crates/rd-services",
+    "crates/rd-logs",
     "crates/rackdesk-root",
     "crates/rackdeskd",
 ]
@@ -24,6 +25,7 @@ rd-fs = { path = "crates/rd-fs" }
 rd-auth = { path = "crates/rd-auth" }
 rd-root-proto = { path = "crates/rd-root-proto" }
 rd-services = { path = "crates/rd-services" }
+rd-logs = { path = "crates/rd-logs" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
