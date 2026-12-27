@@ -84,7 +84,7 @@ ol {
 .cmd {
   display: flex;
   align-items: stretch;
-  max-width: 900px;
+  max-width: 960px;
   margin-top: 32px;
   background: var(--term);
   border: 1px solid var(--line);
@@ -98,9 +98,8 @@ ol {
   font-size: 14px;
   line-height: 1.5;
   color: var(--text);
-  white-space: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  /* The command never scrolls. It breaks into lines when the box is narrow. */
+  overflow-wrap: anywhere;
 }
 .cmd code::before {
   content: '$ ';
