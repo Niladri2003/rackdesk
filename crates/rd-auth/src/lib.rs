@@ -6,10 +6,11 @@
 //! docs/adr/0003-random-initial-password.md.
 //!
 //! Sessions are in [`session`]. The limit on password guessing is in
-//! [`limiter`]. This crate has no HTTP types: the server maps these to routes.
+//! [`limiter`]. The second step of the sign-in is in [`totp`]. This crate has no HTTP types: the server maps these to routes.
 
 pub mod limiter;
 pub mod session;
+pub mod totp;
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
@@ -119,6 +120,10 @@ pub struct Credentials {
     pub username: String,
     pub password_hash: String,
     pub must_change_password: bool,
+    /// The second step of the sign-in. `None`: it is off. A file written
+    /// before this field existed has no such field and loads as off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub totp: Option<totp::Totp>,
 }
 
 pub struct CredentialStore {
@@ -165,7 +170,8 @@ impl CredentialStore {
 
     /// Replaces the admin password with a fresh random one, which must be
     /// changed at the next sign-in. Used on first start and for recovery.
-    /// A username that the admin chose is kept.
+    /// A username that the admin chose is kept. The second step of the
+    /// sign-in is turned off: this is the way back in after a lost phone.
     pub fn reset(&self) -> Result<(Credentials, InitialPassword), AuthError> {
         let password = generate_password()?;
         let username = match self.load() {
@@ -176,6 +182,7 @@ impl CredentialStore {
             username,
             password_hash: hash_password(&password)?,
             must_change_password: true,
+            totp: None,
         };
         self.save(&creds)?;
         Ok((creds, InitialPassword(password)))
@@ -269,14 +276,19 @@ pub fn random_hex(bytes: usize) -> Result<String, AuthError> {
 }
 
 pub fn generate_password() -> Result<String, AuthError> {
+    random_text(GENERATED_LEN)
+}
+
+/// `len` random characters from [`ALPHABET`].
+pub(crate) fn random_text(len: usize) -> Result<String, AuthError> {
     // Rejection sampling, so every character is equally likely (no modulo bias).
     let limit = 256 - (256 % ALPHABET.len());
-    let mut out = String::with_capacity(GENERATED_LEN);
+    let mut out = String::with_capacity(len);
     let mut buf = [0u8; 64];
-    while out.len() < GENERATED_LEN {
+    while out.len() < len {
         getrandom::fill(&mut buf).map_err(|e| AuthError::Random(e.to_string()))?;
         for &b in &buf {
-            if (b as usize) < limit && out.len() < GENERATED_LEN {
+            if (b as usize) < limit && out.len() < len {
                 out.push(ALPHABET[b as usize % ALPHABET.len()] as char);
             }
         }

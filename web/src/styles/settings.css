@@ -341,3 +341,61 @@
     flex-wrap: wrap;
   }
 }
+
+/* Two-step sign-in: the block in Account and its dialogs. */
+.settings-two-step > svg {
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
+.settings-two-step[data-on='true'] > svg {
+  color: var(--ok);
+}
+.settings-two-step > span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.two-step-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 380px;
+  max-width: 100%;
+}
+/* A QR code is read by a camera. It is always black on white, in both
+   themes, so these 2 colours are not tokens. */
+.qr {
+  width: 184px;
+  height: 184px;
+  align-self: center;
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+.qr path {
+  fill: #000;
+}
+.two-step-secret {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.two-step-secret code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.recovery-codes {
+  margin: 0;
+  padding: 12px 14px;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+  border-radius: var(--radius-md);
+  background: var(--field);
+  user-select: text;
+}

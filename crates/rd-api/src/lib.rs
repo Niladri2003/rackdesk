@@ -309,6 +309,11 @@ pub struct AppManifest {
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
+    /// The code of the second step: 6 digits from the authenticator app, or
+    /// a recovery code. Sent after the server answered `totp_required`.
+    #[serde(default)]
+    #[ts(optional)]
+    pub code: Option<String>,
 }
 
 /// Body of `POST /api/v1/session/password`.
@@ -334,6 +339,7 @@ impl std::fmt::Debug for LoginRequest {
         f.debug_struct("LoginRequest")
             .field("username", &self.username)
             .field("password", &"<hidden>")
+            .field("code", &self.code.as_ref().map(|_| "<hidden>"))
             .finish()
     }
 }
@@ -355,6 +361,80 @@ impl std::fmt::Debug for ChangeUsernameRequest {
             .finish()
     }
 }
+
+/// Answer of `GET /api/v1/account/totp`: the state of the two-step sign-in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpStatus {
+    pub enabled: bool,
+    /// Recovery codes that were not used yet. 0 while it is off.
+    pub recovery_codes_left: u8,
+}
+
+/// Body of `POST /api/v1/account/totp/setup`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpSetupRequest {
+    pub current_password: String,
+}
+
+/// Answer of `POST /api/v1/account/totp/setup`. Nothing is saved yet.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpSetup {
+    /// The secret as base32 text, to type into an authenticator app.
+    pub secret: String,
+    /// The same secret as an `otpauth://` address, for the QR code.
+    pub uri: String,
+    /// The clock of the server, in Unix seconds. A code is refused when the
+    /// clock is more than 30 s off.
+    #[ts(type = "number")]
+    pub server_time: u64,
+}
+
+/// Body of `POST /api/v1/account/totp/enable`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpEnableRequest {
+    /// 6 digits from the authenticator app.
+    pub code: String,
+}
+
+/// Answer of `POST /api/v1/account/totp/enable`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpEnabled {
+    /// Shown once. Each code signs in once in place of a code of the app.
+    pub recovery_codes: Vec<String>,
+}
+
+/// Body of `DELETE /api/v1/account/totp`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpDisableRequest {
+    pub current_password: String,
+    /// 6 digits from the authenticator app, or a recovery code.
+    pub code: String,
+}
+
+// `Debug` is written by hand for the 5 types above that hold a password, a
+// code or the secret, so none of them can reach a log line through `{:?}`.
+macro_rules! hidden_debug {
+    ($($name:ident),*) => {$(
+        impl std::fmt::Debug for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(concat!(stringify!($name), " { <hidden> }"))
+            }
+        }
+    )*};
+}
+hidden_debug!(
+    TotpSetupRequest,
+    TotpSetup,
+    TotpEnableRequest,
+    TotpEnabled,
+    TotpDisableRequest
+);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -647,6 +727,7 @@ mod tests {
         let login = LoginRequest {
             username: "admin".into(),
             password: "secret-one".into(),
+            code: Some("secret-code".into()),
         };
         let change = ChangePasswordRequest {
             current_password: "secret-two".into(),
@@ -656,7 +737,19 @@ mod tests {
             username: "admin".into(),
             current_password: "secret-four".into(),
         };
-        let text = format!("{login:?} {change:?} {rename:?}");
+        let setup = TotpSetup {
+            secret: "secret-five".into(),
+            uri: "otpauth://totp/x?secret=secret-five".into(),
+            server_time: 0,
+        };
+        let enabled = TotpEnabled {
+            recovery_codes: vec!["secret-six".into()],
+        };
+        let disable = TotpDisableRequest {
+            current_password: "secret-seven".into(),
+            code: "secret-eight".into(),
+        };
+        let text = format!("{login:?} {change:?} {rename:?} {setup:?} {enabled:?} {disable:?}");
         assert!(text.contains("admin"));
         assert!(!text.contains("secret"));
     }

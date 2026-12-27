@@ -5,7 +5,7 @@
 |---|---|---|
 | `crates/rd-api` | Rust | The API contract. Types are exported to `web/src/api/generated/*.ts` by ts-rs |
 | `crates/rd-fs` | Rust | All file access, confined beneath one root (cap-std) |
-| `crates/rd-auth` | Rust | Accounts: initial password, argon2id, credential store, sessions in memory, limit on password guessing |
+| `crates/rd-auth` | Rust | Accounts: initial password, argon2id, credential store, sessions in memory, limit on password guessing, the codes of the two-step sign-in |
 | `crates/rd-services` | Rust (no async) | Reads the systemd service units by running `systemctl`. The root program uses it to change a service |
 | `crates/rd-logs` | Rust (no async) | Builds the `journalctl` command for the root program, parses its lines, computes the fold key of a message and counts errors and warnings |
 | `crates/rackdeskd` | Rust (tokio + axum) | The server: HTTP API, WebSockets (terminal from M6), embedded UI |
@@ -108,6 +108,14 @@ Paths are those of `install.sh`. The `.deb` and `.rpm` packages use `/usr/bin` a
 - Metrics are sampled only while a window is subscribed to them.
 - Apps run only while their window is open (v2+).
 - The frontend's size affects only the first download (assets are cached immutably by content hash), not server RAM.
+
+## Two-step sign-in
+- The admin can turn on a second step in Settings. Sign-in then needs the password and a 6-digit code from an authenticator app (TOTP, RFC 6238: HMAC-SHA1, 30 s).
+- `POST /api/v1/session` is the only sign-in route. Its body has an optional `code`. A right password with no code gives `401 totp_required`, and the UI sends the password and the code together. The server keeps no half-signed-in state.
+- The secret, the last used 30 s step and the hashes of 10 recovery codes are in `credentials.json`, in an optional field. A file without the field means "off", so no migration of the data folder is needed.
+- Turning it on takes 2 requests: `POST /api/v1/account/totp/setup` checks the password and makes a secret that stays in memory, and `POST /api/v1/account/totp/enable` checks the first code and saves. `DELETE /api/v1/account/totp` needs the password and a code. `GET /api/v1/account/totp` gives the state.
+- The QR code is drawn in the browser. The library is loaded when the setup dialog opens.
+- `rackdeskd reset-password` turns the second step off.
 
 ## Logs
 

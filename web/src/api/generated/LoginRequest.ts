@@ -3,4 +3,9 @@
 /**
  * Body of `POST /api/v1/session`.
  */
-export type LoginRequest = { username: string, password: string, };
+export type LoginRequest = { username: string, password: string, 
+/**
+ * The code of the second step: 6 digits from the authenticator app, or
+ * a recovery code. Sent after the server answered `totp_required`.
+ */
+code?: string, };

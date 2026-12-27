@@ -9,7 +9,7 @@ Dependencies point one way. `rackdeskd` depends on `rd-fs` and `rd-auth`. Those 
 |---|---|---|
 | `rd-api` | Request and response types, enums, `ApiError` | I/O, logic, anything not sent over the wire |
 | `rd-fs` | Every operation on user files, as a method on `Root` | HTTP types, auth |
-| `rd-auth` | Passwords, the credential store, sessions (`session`), the limit on password guessing (`limiter`) | HTTP types, file browsing |
+| `rd-auth` | Passwords, the credential store, sessions (`session`), the limit on password guessing (`limiter`), the codes of the two-step sign-in (`totp`) | HTTP types, file browsing |
 | `rd-root-proto` | The `Request` and `Response` of the root program, and the frame format | Anything that touches files |
 | `rd-services` | Everything that starts `systemctl`: reading units, the parsers, the unit name check, the sample units, and `act()` for the root program | HTTP types, a call to `act()` from the server |
 | `rd-logs` | The `journalctl` arguments, the parser of its output, the fold key, the summary counter and the sample lines | HTTP types, a start of `journalctl` outside the root program |
@@ -83,6 +83,14 @@ A new area of work (terminal, services, protocol of the root program) gets its o
 - The fold key (`fold_key`) is computed in the server only. A change to its rule changes the summary and the rows of the UI together. Put a pair of real lines in its test.
 - Each read is recorded in the audit log as `root.journal.read` or `root.journal.summary`. Log lines are never written there.
 - Demo mode answers from `sample_lines`. It must never start a program of the machine.
+
+## Two-step sign-in
+- The code logic is in `rd_auth::totp`. It takes the time as an argument. The routes are in `rackdeskd/src/totp.rs`, and the check at sign-in is in `auth::sign_in`.
+- A code is checked through `AppState::use_second_step` only. It holds the account lock from the check to the save, so a code can't pass twice.
+- A change to the account goes through `AppState::update_account`. Don't write the credentials from a handler.
+- The code is checked after the password, and never when the password is wrong.
+- The secret, a code and a recovery code are never written to the audit log or to `tracing`. A type that holds one has a `Debug` that hides it.
+- A test uses at most 2 codes: the one of the current step, then the one of the next step. See the note at the top of `tests/totp.rs`.
 
 ## The data folder
 - A change to the layout of the data folder (a new file format, a renamed file) is a new step in `MIGRATIONS` in `crates/rackdeskd/src/datadir.rs`, with a test. A step must be safe to run again after it failed half way.

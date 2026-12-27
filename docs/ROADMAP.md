@@ -16,7 +16,7 @@ Every feature is checked against these 5 goals. A feature that helps none of the
 | Version | What ships | Extra resources |
 |---|---|---|
 | **v1** | Desktop shell, sign-in, file browser, terminal, one search across all of them | ~10-30 MB RAM |
-| v1.5 | Services, Logs, System monitor, a home screen that shows what needs attention | ~0 (data is read only while a window is open) |
+| v1.5 | Services, Logs, two-step sign-in, System monitor, a home screen that shows what needs attention | ~0 (data is read only while a window is open) |
 | v2 | Containers, scheduled jobs, updates, terminal apps (`btop`, `lazygit`…), local web UIs proxied into windows | ~0 (programs start when opened) |
 | v3 | Adaptive app store: detect CPU/RAM/GPU/Docker, show only apps that fit, install web apps | Per app |
 | v4 | Stock GUI apps (Flatpak/apt) streamed into windows. Xpra prototype first, then our own headless Wayland compositor (Smithay) with WebRTC and GPU encoding | Per app, on demand |
@@ -171,16 +171,27 @@ The order puts the read-only work first. Each later milestone uses the one befor
 - Known limits: the entry "systemd" shows every line that systemd wrote, also those about other units, and those are counted under the other unit in the overview. A source without a unit (for example `sudo`) is in the table but has no stream of its own. While following, a new line that equals an older one joins the older row.
 - **Done when:** tests cover the unauthenticated and cross-origin WebSocket, the summary route without a session, the line limit of the summary, the fold key, and the end of the `journalctl` process when the window closes. ✅ (Also checked by hand on a real journal in a container with systemd: the summary, a stream with Follow during a restart of nginx, and that no `journalctl` process is left after the window goes back to the overview.)
 
-### M11: System monitor
+### M11: Two-step sign-in ✅
+- The admin can turn on a second step for sign-in in Settings. Sign-in then needs the password and a 6-digit code from an authenticator app. It is off by default.
+- The codes are TOTP (RFC 6238): HMAC-SHA1, 6 digits, a new code every 30 s. The server accepts the current 30 s step, 1 step before and 1 step after. A code works once.
+- `POST /api/v1/session` stays the only sign-in route. The code is checked after the password. The server keeps no half-signed-in state.
+- Setup asks for the password, shows the secret as a QR code and as text, and checks 1 code before it saves anything. Turning it on ends every session of the account and gives this browser a new one.
+- 10 recovery codes, each usable once. Turning it off needs the password and a code.
+- Wrong codes have their own limit per account: 5 failures, then a lock of 30 s that doubles up to 15 min.
+- `rackdeskd reset-password` turns the second step off. This is the way back in after a lost phone with no recovery code.
+- **Not in this milestone:** passkeys (WebAuthn), a setting that forces the second step on, new recovery codes without turning it off and on again, and "trust this browser".
+- **Done when:** tests cover the 4 routes without a session and cross-site, sign-in without a code, a wrong password with a right code, the reuse of a code, the limit on wrong codes, the recovery codes, and that the secret and the codes are in no log. ✅ (The test with a real authenticator app on a phone is still open.)
+
+### M12: System monitor
 - CPU, memory, disk, network and processes, read from `/proc` while the window is open. "End process" for processes of the service user, and through `rackdesk-root` for others.
 - **Done when:** sampling stops when the last window closes, and a test covers it.
 
-### M12: Home screen and links between apps
+### M13: Home screen and links between apps
 - The home screen: a disk almost full, failed services, pending security updates, a certificate about to expire, recent failed sign-ins. It is worked out at sign-in and on refresh.
 - A service opens its config file in the editor. Saving a config offers to restart its service. A full-disk warning opens Files at the biggest folder.
 - **Done when:** each item on the home screen has a test with a server in that state.
 
-### M13: Phone
+### M14: Phone
 - The layout below 640 px: one app at a time and no rail. Home screen first, then restart a service and read the last log lines.
 - **Done when:** the browser tests pass at 390 px wide, with the axe checks.
 

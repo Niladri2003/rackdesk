@@ -20,6 +20,7 @@ pub mod services;
 pub mod state;
 pub mod term;
 pub mod tls;
+pub mod totp;
 mod ui;
 
 use axum::extract::{DefaultBodyLimit, State};
@@ -51,6 +52,9 @@ pub fn router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/server", get(server_info))
         .route("/audit", get(audit::recent))
+        .route("/account/totp", get(totp::status).delete(totp::disable))
+        .route("/account/totp/setup", post(totp::setup))
+        .route("/account/totp/enable", post(totp::enable))
         .route("/term", get(term::connect))
         .route("/logs", get(logs::connect))
         .route("/logs/summary", get(logs::summary))

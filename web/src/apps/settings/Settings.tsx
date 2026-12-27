@@ -17,6 +17,7 @@ import { Lockup } from '../../ui/Logo'
 import type { AppProps } from '../registry'
 import { Activity } from './Activity'
 import { SECTIONS, sectionOf } from './sections'
+import { TwoStep } from './TwoStep'
 import { PasswordInput } from '../../ui/PasswordInput'
 
 const s = t.settings
@@ -239,6 +240,7 @@ function Account() {
           {busy ? s.account.busy : s.account.submit}
         </button>
       </form>
+      <TwoStep />
       <div className="settings-row">
         <span>
           <b>{s.account.signOutTitle}</b>

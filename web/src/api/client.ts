@@ -25,6 +25,9 @@ import type { ServiceDetails } from './generated/ServiceDetails'
 import type { ServiceList } from './generated/ServiceList'
 import type { ServerInfo } from './generated/ServerInfo'
 import type { SessionInfo } from './generated/SessionInfo'
+import type { TotpEnabled } from './generated/TotpEnabled'
+import type { TotpSetup } from './generated/TotpSetup'
+import type { TotpStatus } from './generated/TotpStatus'
 
 export class ApiFailure extends Error {
   readonly code: string
@@ -97,6 +100,13 @@ export const api = {
     request<SessionInfo>('POST', '/api/v1/session/password', body),
   changeUsername: (body: ChangeUsernameRequest) =>
     request<SessionInfo>('POST', '/api/v1/session/username', body),
+  /** The second step of the sign-in. */
+  totp: {
+    status: () => request<TotpStatus>('GET', '/api/v1/account/totp'),
+    setup: (currentPassword: string) => request<TotpSetup>('POST', '/api/v1/account/totp/setup', { current_password: currentPassword }),
+    enable: (code: string) => request<TotpEnabled>('POST', '/api/v1/account/totp/enable', { code }),
+    disable: (currentPassword: string, code: string) => request<void>('DELETE', '/api/v1/account/totp', { current_password: currentPassword, code }),
+  },
   serverInfo: () => request<ServerInfo>('GET', '/api/v1/server'),
   audit: () => request<AuditEntry[]>('GET', '/api/v1/audit'),
   logs: {

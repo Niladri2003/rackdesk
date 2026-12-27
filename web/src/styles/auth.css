@@ -100,3 +100,12 @@
   align-items: center;
   gap: 10px;
 }
+
+/* The 2 buttons under the code field of the two-step sign-in. */
+.auth-links {
+  display: flex;
+  gap: 8px;
+}
+.auth-links .btn {
+  flex: 1;
+}

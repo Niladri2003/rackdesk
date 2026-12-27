@@ -10,7 +10,7 @@
 A desktop for your Linux server, in the browser. Install one small program, open it in a browser, sign in, and manage the server with windows and apps instead of SSH. The apps so far are a file browser, a terminal, services and logs. Later: a system monitor, containers, an app store that adapts to what the server can run, and stock GUI apps streamed into windows.
 
 - Light: one program with the UI inside it. Measured numbers are below.
-- Secure by default: random first password, this machine only unless you choose another address, all file access confined.
+- Secure by default: random first password, optional two-step sign-in with an authenticator app, this machine only unless you choose another address, all file access confined.
 - Access it however you like: SSH forward, VPN, reverse proxy, a tunnel or the local network.
 - Open source, Apache-2.0. No account, no telemetry, no update check.
 
@@ -96,9 +96,9 @@ Each setting is a command flag or an environment variable. All have defaults.
 | Command | What it does |
 |---|---|
 | `rackdeskd init` | Creates the data folder and the admin account, and prints the password. Does nothing if the account exists |
-| `rackdeskd reset-password` | Prints a new random admin password and ends every session |
+| `rackdeskd reset-password` | Prints a new random admin password, ends every session and turns two-step sign-in off |
 
-Lost the admin password? On an installed server run:
+Lost the admin password, or the phone with the authenticator app and the recovery codes? On an installed server run:
 
 ```sh
 sudo -u rackdesk rackdeskd --data-dir /var/lib/rackdesk reset-password

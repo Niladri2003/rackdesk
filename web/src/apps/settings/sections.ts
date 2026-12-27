@@ -22,6 +22,7 @@ export const SECTIONS: Section[] = [
     icon: User,
     entries: [
       { label: s.account.changeTitle, keywords: 'password security' },
+      { label: s.twoStep.title, keywords: '2fa totp authenticator two-factor mfa otp security code' },
       { label: s.account.signOutTitle, keywords: 'sign out log out session' },
     ],
   },

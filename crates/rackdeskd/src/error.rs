@@ -46,6 +46,24 @@ impl ApiErr {
         )
     }
 
+    /// The password was right and the account needs a code as well.
+    pub fn totp_required() -> Self {
+        Self::new(
+            StatusCode::UNAUTHORIZED,
+            "totp_required",
+            "Enter the code from your authenticator app.",
+        )
+    }
+
+    /// 401 at sign-in, 403 for a request that has a session.
+    pub fn totp_invalid(status: StatusCode) -> Self {
+        Self::new(
+            status,
+            "totp_invalid",
+            "The code is wrong or was used before.",
+        )
+    }
+
     pub fn password_change_required() -> Self {
         Self::new(
             StatusCode::FORBIDDEN,

@@ -115,9 +115,13 @@ async fn main() -> anyhow::Result<()> {
 
     match args.command {
         Some(Command::ResetPassword) => {
+            let had_second_step = matches!(store.load(), Ok(Some(old)) if old.totp.is_some());
             let (creds, password) = store.reset().context("resetting the admin password")?;
             print_password("RackDesk admin password reset", &creds.username, &password);
             println!("  A running server signs out every session at its next request.");
+            if had_second_step {
+                println!("  Two-step sign-in is now off. Turn it on again in Settings.");
+            }
             println!();
             return Ok(());
         }

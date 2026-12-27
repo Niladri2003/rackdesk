@@ -28,8 +28,25 @@ export type Question =
 const store = createStore<Question | null>(null)
 export const useQuestion = () => useStore(store)
 
+// True while the open panel must not be closed by Escape or by a click
+// outside of it.
+let locked = false
+
+/** A panel that shows something the user can't get back, such as recovery
+ * codes, turns this on. The panel then closes only through the `close`
+ * function it got. Every close turns it off again. */
+export function lockQuestion(on: boolean): void {
+  locked = on
+}
+
+/** Escape or a click outside the dialog. */
+export function dismissByUser(): void {
+  if (!locked) dismissQuestion()
+}
+
 /** Closes the open question with "no answer". */
 export function dismissQuestion(): void {
+  locked = false
   const open = store.get()
   if (!open) return
   store.set(null)
