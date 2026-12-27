@@ -31,10 +31,11 @@ const RAIL_WIDTH = 64
 interface Props {
   session: SessionInfo
   onSignedOut: () => void
+  onSessionChanged: (session: SessionInfo) => void
   onSessionEnded: () => void
 }
 
-export function Desktop({ session, onSignedOut, onSessionEnded }: Props) {
+export function Desktop({ session, onSignedOut, onSessionChanged, onSessionEnded }: Props) {
   // The layout is kept per account, in this browser.
   const storageKey = `rd.windows.${session.username}`
   const [state, dispatch] = useReducer(wmReducer, undefined, () => parseSaved(loadJson(storageKey), APP_IDS))
@@ -141,8 +142,8 @@ export function Desktop({ session, onSignedOut, onSessionEnded }: Props) {
   }, [onSignedOut])
 
   const shell = useMemo<ShellApi>(
-    () => ({ session, openApp, signOut, sessionEnded: onSessionEnded }),
-    [session, openApp, signOut, onSessionEnded],
+    () => ({ session, openApp, signOut, sessionChanged: onSessionChanged, sessionEnded: onSessionEnded }),
+    [session, openApp, signOut, onSessionChanged, onSessionEnded],
   )
 
   // After a menu or the search dialog closes, focus goes to the window that

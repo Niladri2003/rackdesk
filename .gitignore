@@ -14,3 +14,7 @@ release-key.private.pem
 
 # A release folder signed with a throwaway key, for a test on a real server.
 /rd-release
+docs/journal
+docs/design
+docs/adr
+docs/security

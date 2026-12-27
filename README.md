@@ -7,10 +7,10 @@
 
 # RackDesk
 
-A desktop for your Linux server, in the browser. Install one small program, open it in a browser, sign in, and manage the server with windows and apps instead of SSH. The first apps are a file browser and a terminal. Later: services, logs, a system monitor, containers, an app store that adapts to what the server can run, and stock GUI apps streamed into windows.
+A desktop for your Linux server, in the browser. Install one small program, open it in a browser, sign in, and manage the server with windows and apps instead of SSH. The apps so far are a file browser, a terminal, services and logs. Later: a system monitor, containers, an app store that adapts to what the server can run, and stock GUI apps streamed into windows.
 
 - Light: one program with the UI inside it. Measured numbers are below.
-- Secure by default: random first password, this machine only unless you choose another address, all file access confined (see `docs/security/SECURITY.md`).
+- Secure by default: random first password, optional two-step sign-in with an authenticator app, this machine only unless you choose another address, all file access confined.
 - Access it however you like: SSH forward, VPN, reverse proxy, a tunnel or the local network.
 - Open source, Apache-2.0. No account, no telemetry, no update check.
 
@@ -55,7 +55,7 @@ then open http://127.0.0.1:7171.
 |---|---|
 | `--listen ADDRESS` | Listen on another address. Off 127.0.0.1 the server uses HTTPS |
 | `--user NAME` | Run the server as this existing Linux user, so the file browser has that user's rights. Default: a new system user `rackdesk`, which can read what every user can read |
-| `--with-root` | Enable `rackdesk-root` for a fixed list of root actions: file details, permissions, owner, reading a protected file |
+| `--with-root` | Enable `rackdesk-root` for a fixed list of root actions: file details, permissions, owner, reading a protected file, and start, stop, restart, enable and disable of a service |
 | `--shell-user NAME` | Turn the terminal on. Its shells run as this Linux user |
 | `--version VERSION` | Install a certain release, for example `v1.0.0` |
 
@@ -71,9 +71,7 @@ Settings are in `/etc/rackdesk/rackdesk.env`. After a change: `sudo systemctl re
 |---|---|
 | `docs/ROADMAP.md` | Versions and milestones |
 | `docs/ARCHITECTURE.md` | How the pieces fit |
-| `docs/security/SECURITY.md` | Threats and controls |
 | `docs/DEV-SETUP.md` | Running it locally |
-| `docs/design/CLAUDE-DESIGN-PROMPT.md` | The UI design brief |
 | `SECURITY.md` | How to report a vulnerability |
 | `CONTRIBUTING.md` | Setup, checks and rules for a change |
 | `CHANGELOG.md` | What changed in each release |
@@ -98,9 +96,9 @@ Each setting is a command flag or an environment variable. All have defaults.
 | Command | What it does |
 |---|---|
 | `rackdeskd init` | Creates the data folder and the admin account, and prints the password. Does nothing if the account exists |
-| `rackdeskd reset-password` | Prints a new random admin password and ends every session |
+| `rackdeskd reset-password` | Prints a new random admin password, ends every session and turns two-step sign-in off |
 
-Lost the admin password? On an installed server run:
+Lost the admin password, or the phone with the authenticator app and the recovery codes? On an installed server run:
 
 ```sh
 sudo -u rackdesk rackdeskd --data-dir /var/lib/rackdesk reset-password

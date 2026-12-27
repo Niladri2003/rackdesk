@@ -13,11 +13,14 @@ pub mod error;
 pub mod files;
 pub mod files_write;
 pub mod ids;
+pub mod logs;
 pub mod perms;
 pub mod root;
+pub mod services;
 pub mod state;
 pub mod term;
 pub mod tls;
+pub mod totp;
 mod ui;
 
 use axum::extract::{DefaultBodyLimit, State};
@@ -42,13 +45,22 @@ pub fn router(state: AppState) -> Router {
                 .post(auth::sign_in)
                 .delete(auth::sign_out),
         )
-        .route("/session/password", post(auth::change_password));
+        .route("/session/password", post(auth::change_password))
+        .route("/session/username", post(auth::change_username));
 
     // Every other API route needs a session whose password has been changed.
     let protected = Router::new()
         .route("/server", get(server_info))
         .route("/audit", get(audit::recent))
+        .route("/account/totp", get(totp::status).delete(totp::disable))
+        .route("/account/totp/setup", post(totp::setup))
+        .route("/account/totp/enable", post(totp::enable))
         .route("/term", get(term::connect))
+        .route("/logs", get(logs::connect))
+        .route("/logs/summary", get(logs::summary))
+        .route("/services", get(services::list))
+        .route("/services/unit", get(services::unit))
+        .route("/services/action", post(services::action))
         .route("/fs/list", get(files::list))
         .route("/fs/entry", get(files::entry))
         .route("/fs/places", get(files::places))

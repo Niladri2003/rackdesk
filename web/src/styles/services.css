@@ -1,0 +1,212 @@
+/* The Services app. */
+
+.svc {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-height: 0;
+  user-select: text;
+}
+.svc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.svc-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.svc-bar .input {
+  flex: 1;
+  min-width: 180px;
+  height: 32px;
+}
+.svc-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.svc-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--acc);
+}
+.svc-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--acc-soft);
+}
+
+.svc-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.svc-scroll:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+.svc-table {
+  width: 100%;
+  /* Below this width the table scrolls sideways in its frame. */
+  min-width: 560px;
+  border-collapse: collapse;
+}
+.svc-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--side);
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.svc-table tbody th,
+.svc-table td {
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--line-2);
+  white-space: nowrap;
+  text-align: left;
+  font-weight: 400;
+}
+.svc-table tr.svc-row {
+  cursor: pointer;
+}
+.svc-table tr.svc-row:hover {
+  background: var(--hover);
+}
+.svc-table tr[data-selected='true'],
+.svc-table tr[data-selected='true']:hover {
+  background: var(--sel);
+}
+.svc-name {
+  /* 24 px is the smallest target size that WCAG 2.2 allows. */
+  min-height: 26px;
+  padding: 0 4px;
+  margin-left: -4px;
+  border-radius: var(--radius-xs);
+  text-align: left;
+  cursor: pointer;
+}
+/* The header row of a group. */
+.svc-table .svc-group th {
+  padding: 6px 10px;
+  background: var(--side);
+  font-weight: 600;
+  font-size: 12px;
+}
+.svc-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: var(--radius-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.svc-group-toggle:hover {
+  background: var(--hover);
+}
+
+/* The description takes the room the other columns leave, and a longer
+   text is cut. */
+.svc-description {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+/* The state is a word. The dot before it only repeats it in colour. */
+.svc-state::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.svc-state[data-state='active']::before {
+  background: var(--ok);
+}
+.svc-state[data-state='failed']::before {
+  background: var(--danger);
+}
+.svc-state[data-state='failed'] {
+  font-weight: 600;
+}
+.svc-state[data-state='activating']::before,
+.svc-state[data-state='deactivating']::before,
+.svc-state[data-state='reloading']::before {
+  background: var(--warn);
+}
+.svc-state[data-state='inactive']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+.svc-details {
+  width: 300px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--line);
+  background: var(--side);
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.svc-details header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.svc-details h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+.svc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.svc-logs {
+  align-self: flex-start;
+}
+.svc-details p {
+  margin: 0;
+}
+.svc-details dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.svc-details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.svc-details dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}

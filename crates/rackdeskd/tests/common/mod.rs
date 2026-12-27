@@ -57,6 +57,7 @@ pub async fn server_from(edit: impl FnOnce(&mut Config)) -> Server {
         // space without reaching this limit first.
         max_upload_bytes: u64::MAX / 4,
         root_socket: None,
+        services: rd_services::Source::Sample,
         terminal: rackdeskd::term::TermMode::Off,
         https: false,
         behind_proxy: false,
@@ -246,7 +247,18 @@ pub async fn open(
     origin: Option<&str>,
     query: &str,
 ) -> Result<Socket, Error> {
-    let mut request = format!("ws://{addr}/api/v1/term?{query}")
+    open_at(addr, "/api/v1/term", cookie, origin, query).await
+}
+
+/// Opens a WebSocket route. `origin` is the page that asks for it.
+pub async fn open_at(
+    addr: SocketAddr,
+    route: &str,
+    cookie: Option<&str>,
+    origin: Option<&str>,
+    query: &str,
+) -> Result<Socket, Error> {
+    let mut request = format!("ws://{addr}{route}?{query}")
         .into_client_request()
         .unwrap();
     if let Some(cookie) = cookie {
@@ -267,7 +279,7 @@ pub async fn open(
 pub fn status_of(result: Result<Socket, Error>) -> StatusCode {
     match result {
         Err(Error::Http(response)) => response.status(),
-        Ok(_) => panic!("the terminal opened"),
+        Ok(_) => panic!("the WebSocket opened"),
         Err(other) => panic!("unexpected error: {other}"),
     }
 }

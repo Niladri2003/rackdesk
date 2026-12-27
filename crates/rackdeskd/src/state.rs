@@ -7,6 +7,7 @@ use crate::root::RootClient;
 use crate::term::{TermMode, Terminals};
 use rd_auth::limiter::{Limiter, Policy};
 use rd_auth::session::SessionStore;
+use rd_auth::totp::{Totp, Used};
 use rd_auth::{CredentialStore, Credentials};
 use rd_fs::Root;
 use std::collections::HashMap;
@@ -20,6 +21,16 @@ use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
 const HASHES_AT_ONCE: usize = 2;
 /// How many file searches run at once. A search can read many folders.
 const SEARCHES_AT_ONCE: usize = 2;
+/// How many reads of the services run at once. Each one starts a program.
+const SERVICE_READS_AT_ONCE: usize = 2;
+/// How many log streams are open at once. Each one holds a connection to
+/// the root program and a `journalctl` process.
+const LOG_STREAMS_AT_ONCE: usize = 6;
+/// How many summaries of the journal are read at once. Each one reads up
+/// to 20,000 lines.
+const LOG_SUMMARIES_AT_ONCE: usize = 2;
+/// How long a started setup of the second step waits for its first code.
+pub const TOTP_SETUP_TIME: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -30,6 +41,8 @@ pub struct Config {
     pub terminal: TermMode,
     /// The socket of the root program. `None`: no action is done as root.
     pub root_socket: Option<PathBuf>,
+    /// Where the Services app reads its units from.
+    pub services: rd_services::Source,
     /// Largest file that can be uploaded, in bytes.
     pub max_upload_bytes: u64,
     /// True when browsers reach the server over HTTPS. The session cookie is
@@ -50,9 +63,14 @@ struct Inner {
     pub sessions: SessionStore,
     pub ip_limiter: Limiter,
     pub account_limiter: Limiter,
+    totp_limiter: Limiter,
+    pending_totp: std::sync::Mutex<Option<PendingTotp>>,
     hashing: Semaphore,
     files: Arc<Root>,
     searches: Semaphore,
+    service_reads: Semaphore,
+    log_streams: Arc<Semaphore>,
+    log_summaries: Semaphore,
     audit: AuditLog,
     root: Option<RootClient>,
     terminals: Terminals,
@@ -61,6 +79,12 @@ struct Inner {
     /// Checked when the username is unknown, so that case takes as long as a
     /// wrong password.
     dummy_hash: String,
+}
+
+struct PendingTotp {
+    secret: String,
+    session: String,
+    started: Instant,
 }
 
 struct Account {
@@ -113,9 +137,14 @@ impl AppState {
             sessions: SessionStore::default(),
             ip_limiter: Limiter::new(Policy::PER_IP),
             account_limiter: Limiter::new(Policy::PER_ACCOUNT),
+            totp_limiter: Limiter::new(Policy::PER_ACCOUNT_CODE),
+            pending_totp: std::sync::Mutex::new(None),
             hashing: Semaphore::new(HASHES_AT_ONCE),
             files: Arc::new(files),
             searches: Semaphore::new(SEARCHES_AT_ONCE),
+            service_reads: Semaphore::new(SERVICE_READS_AT_ONCE),
+            log_streams: Arc::new(Semaphore::new(LOG_STREAMS_AT_ONCE)),
+            log_summaries: Semaphore::new(LOG_SUMMARIES_AT_ONCE),
             audit,
             root,
             terminals: Terminals::default(),
@@ -136,6 +165,30 @@ impl AppState {
     /// Waits for a free search slot.
     pub async fn search_permit(&self) -> Result<SemaphorePermit<'_>, ApiErr> {
         self.0.searches.acquire().await.map_err(ApiErr::internal)
+    }
+
+    /// Waits for a free slot to read the services.
+    pub async fn services_permit(&self) -> Result<SemaphorePermit<'_>, ApiErr> {
+        self.0
+            .service_reads
+            .acquire()
+            .await
+            .map_err(ApiErr::internal)
+    }
+
+    /// Waits for a free slot to read a summary of the journal.
+    pub async fn log_summary_permit(&self) -> Result<SemaphorePermit<'_>, ApiErr> {
+        self.0
+            .log_summaries
+            .acquire()
+            .await
+            .map_err(ApiErr::internal)
+    }
+
+    /// Takes a place for a log stream. `None` if all places are in use. The
+    /// place is free again when the permit is dropped.
+    pub fn log_stream_permit(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
+        Arc::clone(&self.0.log_streams).try_acquire_owned().ok()
     }
 
     /// The root program, if this server has one.
@@ -204,6 +257,11 @@ impl AppState {
         &self.0.account_limiter
     }
 
+    /// Counts wrong codes of the second step, per account.
+    pub fn totp_limiter(&self) -> &Limiter {
+        &self.0.totp_limiter
+    }
+
     /// The current account. If the credentials file was replaced since the
     /// last call, it is loaded again, and a changed password ends every
     /// session.
@@ -229,12 +287,19 @@ impl AppState {
         Ok(account.creds.clone())
     }
 
-    /// Stores a new password hash and clears the "must change" flag.
-    pub async fn set_password_hash(&self, password_hash: String) -> Result<Credentials, ApiErr> {
+    /// Changes the account and saves it. `change` gets a copy of the
+    /// credentials. When it returns `None`, nothing is saved. The account
+    /// lock is held from the read to the save, so 2 requests can't both act
+    /// on the same old state.
+    async fn update_account<T>(
+        &self,
+        change: impl FnOnce(&mut Credentials) -> Option<T>,
+    ) -> Result<Option<(T, Credentials)>, ApiErr> {
         let mut account = self.0.account.lock().await;
         let mut creds = account.creds.clone();
-        creds.password_hash = password_hash;
-        creds.must_change_password = false;
+        let Some(result) = change(&mut creds) else {
+            return Ok(None);
+        };
         let store = CredentialStore::new(&self.0.config.data_dir);
         let to_save = creds.clone();
         tokio::task::spawn_blocking(move || store.save(&to_save))
@@ -243,7 +308,128 @@ impl AppState {
             .map_err(ApiErr::internal)?;
         account.stamp = FileStamp::read(self.0.store.path()).await;
         account.creds = creds.clone();
-        Ok(creds)
+        Ok(Some((result, creds)))
+    }
+
+    /// Stores a new password hash and clears the "must change" flag.
+    pub async fn set_password_hash(&self, password_hash: String) -> Result<Credentials, ApiErr> {
+        let saved = self
+            .update_account(|creds| {
+                creds.password_hash = password_hash;
+                creds.must_change_password = false;
+                Some(())
+            })
+            .await?;
+        saved
+            .map(|((), creds)| creds)
+            .ok_or_else(|| ApiErr::internal("the account was not saved"))
+    }
+
+    /// Stores a new username for the account.
+    pub async fn set_username(&self, username: String) -> Result<Credentials, ApiErr> {
+        let saved = self
+            .update_account(|creds| {
+                creds.username = username;
+                Some(())
+            })
+            .await?;
+        saved
+            .map(|((), creds)| creds)
+            .ok_or_else(|| ApiErr::internal("the account was not saved"))
+    }
+
+    /// Checks a code of the second step and marks it as used: the step of
+    /// a code of the app is stored, and a recovery code is removed. `None`
+    /// for a wrong code, and when the second step is off.
+    ///
+    /// The check and the save happen under the account lock, so 2 requests
+    /// with the same code can't both pass.
+    pub async fn use_second_step(&self, code: &str, now_unix: u64) -> Result<Option<Used>, ApiErr> {
+        let used = self
+            .update_account(|creds| creds.totp.as_mut()?.check(code, now_unix))
+            .await?;
+        Ok(used.map(|(used, _)| used))
+    }
+
+    /// Turns the second step on with `secret`, if `code` is a right code for
+    /// it. Returns the recovery codes for the person. `None` for a wrong
+    /// code, and when the second step is on already.
+    pub async fn enable_totp(
+        &self,
+        secret: String,
+        code: &str,
+        now_unix: u64,
+    ) -> Result<Option<Vec<String>>, ApiErr> {
+        let (plain, hashes) = rd_auth::totp::generate_recovery_codes().map_err(ApiErr::internal)?;
+        let saved = self
+            .update_account(|creds| {
+                if creds.totp.is_some() {
+                    return None;
+                }
+                // The step of this code is stored, so the same code can't
+                // be used again for a sign-in.
+                let last_step = rd_auth::totp::verify(&secret, code.trim(), now_unix, 0)?;
+                creds.totp = Some(Totp {
+                    secret,
+                    last_step,
+                    recovery: hashes,
+                });
+                Some(())
+            })
+            .await?;
+        Ok(saved.map(|_| plain))
+    }
+
+    /// Turns the second step off, if `code` is a right code. False for a
+    /// wrong code, and when it is off already.
+    pub async fn disable_totp(&self, code: &str, now_unix: u64) -> Result<bool, ApiErr> {
+        let saved = self
+            .update_account(|creds| {
+                creds.totp.as_mut()?.check(code, now_unix)?;
+                creds.totp = None;
+                Some(())
+            })
+            .await?;
+        Ok(saved.is_some())
+    }
+
+    /// Keeps the secret of a setup that was started, until its first code
+    /// is checked. There is 1 at a time: a new setup replaces the old one.
+    pub fn start_totp_setup(&self, session: &str, secret: &str, now: Instant) {
+        *self.pending_totp() = Some(PendingTotp {
+            secret: secret.to_owned(),
+            session: session.to_owned(),
+            started: now,
+        });
+    }
+
+    /// The secret of the setup that this session started, if it is not
+    /// older than [`TOTP_SETUP_TIME`].
+    pub fn totp_setup(&self, session: &str, now: Instant) -> Option<String> {
+        let mut pending = self.pending_totp();
+        if pending
+            .as_ref()
+            .is_some_and(|p| now.saturating_duration_since(p.started) > TOTP_SETUP_TIME)
+        {
+            *pending = None;
+        }
+        pending
+            .as_ref()
+            .filter(|p| p.session == session)
+            .map(|p| p.secret.clone())
+    }
+
+    pub fn end_totp_setup(&self) {
+        *self.pending_totp() = None;
+    }
+
+    fn pending_totp(&self) -> std::sync::MutexGuard<'_, Option<PendingTotp>> {
+        // Every change replaces the whole value, so it stays valid if a
+        // thread panics while it holds the lock.
+        self.0
+            .pending_totp
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     /// Checks a password against a hash, off the async runtime. With `None`

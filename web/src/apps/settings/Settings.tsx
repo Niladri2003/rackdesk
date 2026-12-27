@@ -6,6 +6,7 @@ import type { SubmitEvent } from 'react'
 import { api, ApiFailure } from '../../api/client'
 import type { ServerInfo } from '../../api/generated/ServerInfo'
 import { errorText, t } from '../../i18n'
+import { moveAccountData } from '../../lib/account'
 import { useShell } from '../../shell/context'
 import { notify } from '../../shell/notify'
 import { THEMES, setPrefs, useIsDark, usePrefs } from '../../theme/prefs'
@@ -16,6 +17,8 @@ import { Lockup } from '../../ui/Logo'
 import type { AppProps } from '../registry'
 import { Activity } from './Activity'
 import { SECTIONS, sectionOf } from './sections'
+import { TwoStep } from './TwoStep'
+import { PasswordInput } from '../../ui/PasswordInput'
 
 const s = t.settings
 
@@ -62,6 +65,85 @@ function Heading({ title, lead }: { title: string; lead: string }) {
   )
 }
 
+/** The form that changes the name of the account. */
+function Rename() {
+  const shell = useShell()
+  const current = shell.session.username
+  const [name, setName] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const session = await api.changeUsername({ username: name, current_password: password })
+      // The layout and the favourites are stored per username.
+      moveAccountData(current, session.username)
+      setName('')
+      setPassword('')
+      shell.sessionChanged(session)
+      notify('success', s.account.renamed(session.username))
+    } catch (err) {
+      setPassword('')
+      if (err instanceof ApiFailure && err.code === 'unauthorized') shell.sessionEnded()
+      else setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="settings-form" onSubmit={submit}>
+      <div>
+        <h3>{s.account.renameTitle}</h3>
+        <p className="muted">{s.account.renameLead}</p>
+      </div>
+      <label className="field">
+        <span>{s.account.renameNew}</span>
+        <input
+          className="input"
+          name="new-username"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          maxLength={32}
+          pattern="[a-z][a-z0-9._\-]*"
+          placeholder={current}
+          aria-describedby="settings-username-hint"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <p id="settings-username-hint" className="muted small">
+        {s.account.renameHint}
+      </p>
+      <label className="field">
+        <span>{s.account.renamePassword}</span>
+        <PasswordInput
+          name="username-password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </label>
+      {error && (
+        <div className="alert" role="alert">
+          <CircleAlert size={15} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+      <button type="submit" className="btn btn-primary" disabled={busy}>
+        {busy ? s.account.busy : s.account.renameSubmit}
+      </button>
+    </form>
+  )
+}
+
 function Account() {
   const shell = useShell()
   const [current, setCurrent] = useState('')
@@ -105,6 +187,7 @@ function Account() {
           <span className="muted">{s.account.role}</span>
         </span>
       </div>
+      <Rename />
       <form className="settings-form" onSubmit={submit}>
         <div>
           <h3>{s.account.changeTitle}</h3>
@@ -113,9 +196,7 @@ function Account() {
         <input type="text" name="username" autoComplete="username" value={name} readOnly hidden />
         <label className="field">
           <span>{s.account.current}</span>
-          <input
-            className="input"
-            type="password"
+          <PasswordInput
             name="current-password"
             autoComplete="current-password"
             required
@@ -125,9 +206,7 @@ function Account() {
         </label>
         <label className="field">
           <span>{s.account.next}</span>
-          <input
-            className="input"
-            type="password"
+          <PasswordInput
             name="new-password"
             autoComplete="new-password"
             required
@@ -143,9 +222,7 @@ function Account() {
         </p>
         <label className="field">
           <span>{s.account.confirm}</span>
-          <input
-            className="input"
-            type="password"
+          <PasswordInput
             name="confirm-password"
             autoComplete="new-password"
             required
@@ -163,6 +240,7 @@ function Account() {
           {busy ? s.account.busy : s.account.submit}
         </button>
       </form>
+      <TwoStep />
       <div className="settings-row">
         <span>
           <b>{s.account.signOutTitle}</b>

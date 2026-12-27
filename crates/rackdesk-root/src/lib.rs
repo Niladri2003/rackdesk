@@ -26,6 +26,7 @@
 //! there or to change its owner. Start the root program with the smallest files
 //! root that the admin needs.
 
+pub mod journal;
 mod shell;
 
 use rd_fs::{FsError, Root};
@@ -111,6 +112,28 @@ pub fn handle(root: &Root, request: &Request) -> (Response, Vec<u8>) {
                 done(root.set_owner(path, *uid, *gid))
             }
         }
+        // The unit name is checked in `rd_services::act`, here in the root
+        // program. A check in the server alone would not hold if the server
+        // is the attacker.
+        Request::Service { action, name } => match rd_services::act(*action, name) {
+            Ok(()) => Response::Ok,
+            Err(e) => {
+                if let rd_services::ServicesError::Unavailable(detail)
+                | rd_services::ServicesError::ActionFailed(detail) = &e
+                {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"action": "service", "detail": detail})
+                    );
+                }
+                Response::Error {
+                    code: e.code().to_owned(),
+                    message: e.to_string(),
+                }
+            }
+        },
+        // A journal read takes over the connection, like a shell.
+        Request::Journal { .. } => bad_request("a journal read is not a single request"),
         // A shell takes over the connection. `serve_connection` starts it.
         Request::Shell { .. } => bad_request("a shell is not a single request"),
         Request::Read { path, offset, len } => {
@@ -166,8 +189,12 @@ fn log(peer_pid: i32, request: &Request, response: &Response) {
         Response::Error { code, .. } => code.as_str(),
         _ => "ok",
     };
+    let action = match request {
+        Request::Service { action, .. } => format!("service.{action:?}").to_lowercase(),
+        other => other.name().to_owned(),
+    };
     let line = serde_json::json!({
-        "action": request.name(),
+        "action": action,
         "path": request.path(),
         "pid": peer_pid,
         "result": result,
@@ -215,6 +242,17 @@ fn serve_connection(mut stream: UnixStream, root: &Root, options: &Options) {
             eprintln!(
                 "{}",
                 serde_json::json!({"action": "shell", "user": options.shell_user, "pid": peer_pid, "result": result})
+            );
+            return;
+        }
+        if let Request::Journal { query } = &request {
+            // The connection carries the journal from here on. It ends when
+            // the server closes it or `journalctl` ends.
+            let outcome = journal::run(stream, query);
+            let result = outcome.as_ref().err().map_or("ok", |e| e.as_str());
+            eprintln!(
+                "{}",
+                serde_json::json!({"action": "journal", "unit": query.unit, "follow": query.follow, "pid": peer_pid, "result": result})
             );
             return;
         }
@@ -324,6 +362,36 @@ mod tests {
             0o600
         );
         assert_eq!(fs::read_to_string(&outside).unwrap(), "outside");
+    }
+
+    #[test]
+    fn a_service_request_is_checked_in_the_root_program() {
+        use rd_api::ServiceAction;
+        let (_dir, root) = fixture();
+        let ask = |action, name: &str| {
+            let request = Request::Service {
+                action,
+                name: name.into(),
+            };
+            code(&handle(&root, &request).0).to_owned()
+        };
+        // The answers name the request, so no program was started for them.
+        assert_eq!(
+            ask(ServiceAction::Start, "--now.service"),
+            "invalid_service_name"
+        );
+        assert_eq!(
+            ask(ServiceAction::Restart, "*.service"),
+            "invalid_service_name"
+        );
+        assert_eq!(
+            ask(ServiceAction::Stop, "rackdesk-root.service"),
+            "service_protected"
+        );
+        assert_eq!(
+            ask(ServiceAction::Disable, "rackdeskd.service"),
+            "service_protected"
+        );
     }
 
     #[test]

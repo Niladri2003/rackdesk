@@ -8,6 +8,7 @@ import { errorText, t } from './i18n'
 import { Desktop } from './shell/Desktop'
 import { notify } from './shell/notify'
 import { useApplyTokens } from './theme/prefs'
+import { authTheme } from './theme/tokens'
 
 type View =
   | { name: 'loading' }
@@ -32,13 +33,17 @@ export default function App() {
   }, [])
   useEffect(load, [load])
 
+  const sessionChanged = useCallback(
+    (session: SessionInfo) => setView({ name: 'signed-in', session, password: null }),
+    [],
+  )
   const signedOut = useCallback(() => setView({ name: 'signed-out' }), [])
   const sessionEnded = useCallback(() => setView({ name: 'signed-out', notice: t.errors.unauthorized }), [])
 
   if (view.name === 'loading' || view.name === 'unreachable') {
     return (
       <div className="wall">
-        <div className="auth">
+        <div className="auth" style={authTheme}>
           {view.name === 'loading' ? (
             <p className="auth-status" role="status">
               <span className="spinner" aria-hidden="true" />
@@ -91,5 +96,12 @@ export default function App() {
     )
   }
 
-  return <Desktop session={view.session} onSignedOut={signedOut} onSessionEnded={sessionEnded} />
+  return (
+    <Desktop
+      session={view.session}
+      onSignedOut={signedOut}
+      onSessionChanged={sessionChanged}
+      onSessionEnded={sessionEnded}
+    />
+  )
 }

@@ -1,7 +1,8 @@
-//! Sign-in, sign-out, "who am I" and change-password, plus the check that
+//! Sign-in, sign-out, "who am I", change-password and change-username, plus the check that
 //! protects every other API route.
 //!
-//! The rules come from docs/security/SECURITY.md, rows A2 to A5.
+//! The rules come from docs/security/SECURITY.md, rows A2 to A5, and A10
+//! to A14 for the second step.
 
 use crate::audit::Actor;
 use crate::error::ApiErr;
@@ -12,7 +13,7 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use rd_api::{ChangePasswordRequest, LoginRequest, SessionInfo};
+use rd_api::{ChangePasswordRequest, ChangeUsernameRequest, LoginRequest, SessionInfo};
 use rd_auth::session::ABSOLUTE_TIMEOUT;
 use rd_auth::AuthError;
 use std::net::{IpAddr, SocketAddr};
@@ -71,9 +72,21 @@ fn set_cookie(state: &AppState, session_id: &str, max_age_secs: u64) -> HeaderVa
     HeaderValue::from_str(&value).unwrap_or_else(|_| HeaderValue::from_static(""))
 }
 
+/// The `Set-Cookie` value that gives the browser a new session.
+pub(crate) fn new_session_cookie(state: &AppState, session_id: &str) -> HeaderValue {
+    set_cookie(state, session_id, ABSOLUTE_TIMEOUT.as_secs())
+}
+
 fn with_new_session(state: &AppState, session_id: &str, body: SessionInfo) -> Response {
-    let cookie = set_cookie(state, session_id, ABSOLUTE_TIMEOUT.as_secs());
+    let cookie = new_session_cookie(state, session_id);
     ([(header::SET_COOKIE, cookie)], Json(body)).into_response()
+}
+
+/// The clock of the server in Unix seconds, for the codes of the second step.
+pub(crate) fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 async fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<Authed, ApiErr> {
@@ -151,6 +164,13 @@ pub async fn sign_in(
     body: Result<Json<LoginRequest>, JsonRejection>,
 ) -> Result<Response, ApiErr> {
     let Json(login) = body?;
+    if login
+        .code
+        .as_ref()
+        .is_some_and(|c| c.len() > rd_auth::totp::MAX_CODE_LEN)
+    {
+        return Err(ApiErr::bad_request("The code is too long."));
+    }
     let now = Instant::now();
     let creds = state.credentials().await?;
     let known_user = login.username == creds.username;
@@ -201,6 +221,39 @@ pub async fn sign_in(
         return Err(ApiErr::invalid_credentials());
     }
 
+    // The second step. It is checked after the password, so only a person
+    // who knows the password reaches it. The counts of the 2 limiters above
+    // stay in place until the code is right too.
+    let mut used_recovery_code = false;
+    if creds.totp.is_some() {
+        let Some(code) = login.code else {
+            state
+                .audit()
+                .record(&actor, "session.sign_in", "", Err("totp_required"));
+            return Err(ApiErr::totp_required());
+        };
+        if let Err(wait) = state.totp_limiter().check(&creds.username, now) {
+            state
+                .audit()
+                .record(&actor, "session.sign_in", "", Err("rate_limited"));
+            return Err(ApiErr::rate_limited(wait));
+        }
+        // Counted before the check and cleared after a right code, for the
+        // same reason as above.
+        state.totp_limiter().failure(&creds.username, now);
+        match state.use_second_step(&code, unix_now()).await? {
+            Some(used) => used_recovery_code = used == rd_auth::totp::Used::Recovery,
+            None => {
+                tracing::warn!(%ip, "wrong code at sign-in");
+                state
+                    .audit()
+                    .record(&actor, "session.sign_in", "", Err("totp_invalid"));
+                return Err(ApiErr::totp_invalid(StatusCode::UNAUTHORIZED));
+            }
+        }
+        state.totp_limiter().success(&creds.username);
+    }
+
     state.ip_limiter().success(&ip);
     state.account_limiter().success(&creds.username);
     // A sign-in always gets a new id. An id the browser already had is ended.
@@ -212,7 +265,14 @@ pub async fn sign_in(
         .create(&creds.username, now)
         .map_err(ApiErr::internal)?;
     tracing::info!(%ip, "signed in");
-    state.audit().record(&actor, "session.sign_in", "", Ok(()));
+    let target = if used_recovery_code {
+        "recovery_code"
+    } else {
+        ""
+    };
+    state
+        .audit()
+        .record(&actor, "session.sign_in", target, Ok(()));
     Ok(with_new_session(
         &state,
         &id,
@@ -338,6 +398,77 @@ pub async fn change_password(
             must_change_password: creds.must_change_password,
         },
     ))
+}
+
+/// `POST /api/v1/session/username`
+///
+/// The account stays the administrator account. Only its name changes. The
+/// sessions of the account stay signed in, under the new name.
+pub async fn change_username(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Result<Json<ChangeUsernameRequest>, JsonRejection>,
+) -> Result<Json<SessionInfo>, ApiErr> {
+    let authed = authenticate(&state, &headers).await?;
+    if authed.must_change_password {
+        return Err(ApiErr::password_change_required());
+    }
+    let Json(change) = body?;
+    let now = Instant::now();
+    let actor = Actor {
+        username: authed.username.clone(),
+        ip: client_ip(&state, &headers, peer),
+        session: String::new(),
+    };
+    let ip = actor.ip.to_string();
+    let creds = state.credentials().await?;
+
+    // The password is asked again: with a stolen session alone, nobody can
+    // change the name the admin signs in with. Wrong guesses here count like
+    // failed sign-ins.
+    state
+        .ip_limiter()
+        .check(&ip, now)
+        .map_err(ApiErr::rate_limited)?;
+    state.ip_limiter().failure(&ip, now);
+    let hash = Some(creds.password_hash.clone());
+    if !state.verify_password(change.current_password, hash).await? {
+        tracing::warn!(%ip, "wrong current password on username change");
+        state
+            .audit()
+            .record(&actor, "session.change_username", "", Err("wrong_password"));
+        return Err(ApiErr::new(
+            StatusCode::FORBIDDEN,
+            "wrong_password",
+            "The current password is wrong.",
+        ));
+    }
+    state.ip_limiter().success(&ip);
+
+    // The name is checked before it is stored or written to the audit log.
+    rd_auth::check_username(&change.username)
+        .map_err(|e| ApiErr::new(StatusCode::BAD_REQUEST, "username_invalid", e.to_string()))?;
+    if change.username == creds.username {
+        return Err(ApiErr::new(
+            StatusCode::BAD_REQUEST,
+            "username_unchanged",
+            "The new username must differ from the current one.",
+        ));
+    }
+
+    let creds = state.set_username(change.username).await?;
+    state
+        .sessions()
+        .rename_user(&authed.username, &creds.username);
+    tracing::info!(%ip, "username changed");
+    state
+        .audit()
+        .record(&actor, "session.change_username", &creds.username, Ok(()));
+    Ok(Json(SessionInfo {
+        username: creds.username,
+        must_change_password: creds.must_change_password,
+    }))
 }
 
 #[cfg(test)]

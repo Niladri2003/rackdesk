@@ -46,6 +46,17 @@ impl Policy {
         max_lock: Duration::from_secs(60),
     };
 
+    /// For wrong codes of the second step, keyed by account name. Only a
+    /// person who knows the password reaches this check, so the lock can be
+    /// long: 5 failures, then 30 s, 60 s and so on, up to 15 min. With 3
+    /// valid codes among 1,000,000, about 96 guesses per day give a chance
+    /// of about 0.03% per day.
+    pub const PER_ACCOUNT_CODE: Policy = Policy {
+        lock_after: 5,
+        first_lock: Duration::from_secs(30),
+        max_lock: Duration::from_secs(15 * 60),
+    };
+
     fn lock_for(&self, failures: u32) -> Option<Duration> {
         if failures < self.lock_after {
             return None;

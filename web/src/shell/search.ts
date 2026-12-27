@@ -4,6 +4,7 @@
 import { KeyRound, LogOut, Settings as SettingsIcon, SunMoon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { api } from '../api/client'
+import type { ServiceUnit } from '../api/generated/ServiceUnit'
 import { kindOf } from '../apps/files/kinds'
 import { joinPath } from '../apps/files/paths'
 import { APPS, RAIL_APPS } from '../apps/registry'
@@ -132,8 +133,59 @@ const filesProvider: RemoteSearchProvider = async (query, signal) => {
   )
 }
 
+// The unit list is kept for a short time, so typing a query does not make
+// the server read its services again for each letter. It is read only while
+// the search is in use.
+const SERVICES_KEPT_MS = 15_000
+let servicesKept: { at: number; units: ServiceUnit[] } | null = null
+
+async function keptServices(signal: AbortSignal): Promise<ServiceUnit[]> {
+  if (!servicesKept || Date.now() - servicesKept.at > SERVICES_KEPT_MS) {
+    servicesKept = { at: Date.now(), units: (await api.services.list(signal)).units }
+  }
+  return servicesKept.units
+}
+
+// "Logs of nginx" for a unit name. It opens Logs at that unit.
+const logsProvider: RemoteSearchProvider = async (query, signal) => {
+  const units = await keptServices(signal)
+  return group(
+    t.search.groupLogs,
+    units
+      .filter((unit) => matches(query, unit.name))
+      .sort((a, b) => Number(a.system) - Number(b.system))
+      .slice(0, 4)
+      .map((unit) => ({
+        key: `logs:${unit.name}`,
+        title: t.search.logsOf(unit.name.replace(/\.service$/, '')),
+        detail: unit.description,
+        icon: APPS.logs.icon,
+        run: (shell) => shell.openApp('logs', { source: unit.name }),
+      })),
+  )
+}
+
+const servicesProvider: RemoteSearchProvider = async (query, signal) => {
+  const units = await keptServices(signal)
+  return group(
+    t.search.groupServices,
+    units
+      .filter((unit) => matches(query, unit.name, unit.description))
+      // Services an admin manages come before parts of the system.
+      .sort((a, b) => Number(a.system) - Number(b.system))
+      .slice(0, 8)
+      .map((unit) => ({
+        key: `service:${unit.name}`,
+        title: unit.name,
+        detail: `${t.services.state[unit.state]} - ${unit.description}`,
+        icon: APPS.services.icon,
+        run: (shell) => shell.openApp('services', { unit: unit.name }),
+      })),
+  )
+}
+
 const PROVIDERS: SearchProvider[] = [appsProvider, settingsProvider, actionsProvider]
-const REMOTE_PROVIDERS: RemoteSearchProvider[] = [filesProvider]
+const REMOTE_PROVIDERS: RemoteSearchProvider[] = [filesProvider, servicesProvider, logsProvider]
 
 export async function searchRemote(rawQuery: string, signal: AbortSignal): Promise<SearchGroup[]> {
   const query = rawQuery.trim().toLowerCase()

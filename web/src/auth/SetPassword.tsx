@@ -6,6 +6,8 @@ import type { SubmitEvent } from 'react'
 import { api, ApiFailure } from '../api/client'
 import type { SessionInfo } from '../api/generated/SessionInfo'
 import { errorText, t } from '../i18n'
+import { authTheme } from '../theme/tokens'
+import { PasswordInput } from '../ui/PasswordInput'
 
 const MIN_LENGTH = 12
 
@@ -45,7 +47,7 @@ export function SetPassword({ session, currentPassword, onDone, onSessionEnded }
   }
 
   return (
-    <div className="auth">
+    <div className="auth" style={authTheme}>
       <form className="auth-card" onSubmit={submit}>
         <div className="auth-eyebrow mono muted">
           <KeyRound size={14} aria-hidden="true" />
@@ -61,9 +63,7 @@ export function SetPassword({ session, currentPassword, onDone, onSessionEnded }
         {askCurrent && (
           <label className="field">
             <span>{t.setPassword.current}</span>
-            <input
-              className="input"
-              type="password"
+            <PasswordInput
               name="current-password"
               autoComplete="current-password"
               autoFocus
@@ -75,9 +75,7 @@ export function SetPassword({ session, currentPassword, onDone, onSessionEnded }
         )}
         <label className="field">
           <span>{t.setPassword.next}</span>
-          <input
-            className="input"
-            type="password"
+          <PasswordInput
             name="new-password"
             autoComplete="new-password"
             autoFocus={!askCurrent}
@@ -90,9 +88,7 @@ export function SetPassword({ session, currentPassword, onDone, onSessionEnded }
         </label>
         <label className="field">
           <span>{t.setPassword.confirm}</span>
-          <input
-            className="input"
-            type="password"
+          <PasswordInput
             name="confirm-password"
             autoComplete="new-password"
             required

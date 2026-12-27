@@ -72,7 +72,7 @@ Write a test where one is needed: for a security control, for a rule that can br
 - A comment says what the code does and why. It never names a milestone or a version.
 - Commits: a short subject that starts with the area, for example `files: resume an upload after a network fault`.
 - A new dependency needs a reason in the pull request. Its licence must be on the list in `deny.toml`.
-- A decision that is hard to reverse gets a short record in `docs/adr/`.
+- A decision that is hard to reverse is explained in the pull request: the context, the choice, and the alternatives.
 
 ## Making a release
 

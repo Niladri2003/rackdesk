@@ -16,10 +16,18 @@ import type { SortKey } from './generated/SortKey'
 import type { TrashItem } from './generated/TrashItem'
 import type { UploadStatus } from './generated/UploadStatus'
 import type { ChangePasswordRequest } from './generated/ChangePasswordRequest'
+import type { ChangeUsernameRequest } from './generated/ChangeUsernameRequest'
 import type { Conflict } from './generated/Conflict'
 import type { LoginRequest } from './generated/LoginRequest'
+import type { LogSummary } from './generated/LogSummary'
+import type { ServiceAction } from './generated/ServiceAction'
+import type { ServiceDetails } from './generated/ServiceDetails'
+import type { ServiceList } from './generated/ServiceList'
 import type { ServerInfo } from './generated/ServerInfo'
 import type { SessionInfo } from './generated/SessionInfo'
+import type { TotpEnabled } from './generated/TotpEnabled'
+import type { TotpSetup } from './generated/TotpSetup'
+import type { TotpStatus } from './generated/TotpStatus'
 
 export class ApiFailure extends Error {
   readonly code: string
@@ -90,8 +98,26 @@ export const api = {
   signOut: () => request<void>('DELETE', '/api/v1/session'),
   changePassword: (body: ChangePasswordRequest) =>
     request<SessionInfo>('POST', '/api/v1/session/password', body),
+  changeUsername: (body: ChangeUsernameRequest) =>
+    request<SessionInfo>('POST', '/api/v1/session/username', body),
+  /** The second step of the sign-in. */
+  totp: {
+    status: () => request<TotpStatus>('GET', '/api/v1/account/totp'),
+    setup: (currentPassword: string) => request<TotpSetup>('POST', '/api/v1/account/totp/setup', { current_password: currentPassword }),
+    enable: (code: string) => request<TotpEnabled>('POST', '/api/v1/account/totp/enable', { code }),
+    disable: (currentPassword: string, code: string) => request<void>('DELETE', '/api/v1/account/totp', { current_password: currentPassword, code }),
+  },
   serverInfo: () => request<ServerInfo>('GET', '/api/v1/server'),
   audit: () => request<AuditEntry[]>('GET', '/api/v1/audit'),
+  logs: {
+    /** The log lines themselves come over a WebSocket. See `useLogStream`. */
+    summary: (sinceSecs: number, signal?: AbortSignal) => request<LogSummary>('GET', `/api/v1/logs/summary?since_secs=${sinceSecs}`, undefined, signal),
+  },
+  services: {
+    list: (signal?: AbortSignal) => request<ServiceList>('GET', '/api/v1/services', undefined, signal),
+    unit: (name: string) => request<ServiceDetails>('GET', `/api/v1/services/unit?${new URLSearchParams({ name })}`),
+    act: (name: string, action: ServiceAction) => request<void>('POST', '/api/v1/services/action', { name, action }),
+  },
   fs: {
     list: (query: ListQuery, signal?: AbortSignal) => request<DirListing>('GET', `/api/v1/fs/list?${listParams(query)}`, undefined, signal),
     entry: (path: string) => request<DirEntry>('GET', `/api/v1/fs/entry?${new URLSearchParams({ path })}`),

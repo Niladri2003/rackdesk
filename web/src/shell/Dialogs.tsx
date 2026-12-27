@@ -4,14 +4,14 @@ import { Dialog } from 'radix-ui'
 import { memo, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { t } from '../i18n'
-import { dismissQuestion, useQuestion } from './dialog'
+import { dismissByUser, dismissQuestion, useQuestion } from './dialog'
 import type { Question } from './dialog'
 
 export const Dialogs = memo(function Dialogs() {
   const question = useQuestion()
   if (!question) return null
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && dismissQuestion()}>
+    <Dialog.Root open onOpenChange={(open) => !open && dismissByUser()}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-scrim" />
         <Dialog.Content className="panel dialog" role={question.type === 'choose' ? 'alertdialog' : 'dialog'} aria-describedby={question.type === 'choose' ? 'rd-dialog-body' : undefined}>

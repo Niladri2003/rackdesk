@@ -122,6 +122,15 @@ impl SessionStore {
     }
 
     /// Ends every session of one account.
+    /// Gives the sessions of `old` the name `new`. They stay signed in.
+    pub fn rename_user(&self, old: &str, new: &str) {
+        for session in self.lock().values_mut() {
+            if session.username == old {
+                new.clone_into(&mut session.username);
+            }
+        }
+    }
+
     pub fn revoke_user(&self, username: &str) {
         self.lock().retain(|_, s| s.username != username);
     }

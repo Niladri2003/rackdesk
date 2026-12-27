@@ -60,6 +60,10 @@ struct Args {
     /// server stops.
     #[arg(long)]
     demo: bool,
+    /// Show the sample services of demo mode in place of the real ones. For
+    /// tests, and for work on the UI on a machine without systemd.
+    #[arg(long, hide = true)]
+    sample_services: bool,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -111,18 +115,24 @@ async fn main() -> anyhow::Result<()> {
 
     match args.command {
         Some(Command::ResetPassword) => {
-            let (_, password) = store.reset().context("resetting the admin password")?;
-            print_password("RackDesk admin password reset", &password);
+            let had_second_step = matches!(store.load(), Ok(Some(old)) if old.totp.is_some());
+            let (creds, password) = store.reset().context("resetting the admin password")?;
+            print_password("RackDesk admin password reset", &creds.username, &password);
             println!("  A running server signs out every session at its next request.");
+            if had_second_step {
+                println!("  Two-step sign-in is now off. Turn it on again in Settings.");
+            }
             println!();
             return Ok(());
         }
         Some(Command::Init) => {
-            let (_, initial) = store
+            let (creds, initial) = store
                 .load_or_init()
                 .context("loading or creating the admin account")?;
             match initial {
-                Some(password) => print_password("RackDesk admin account created", &password),
+                Some(password) => {
+                    print_password("RackDesk admin account created", &creds.username, &password);
+                }
                 None => {
                     println!("The admin account exists already. Nothing was changed.");
                     println!("For a new password, run: rackdeskd reset-password");
@@ -145,7 +155,7 @@ async fn main() -> anyhow::Result<()> {
                 args.data_dir.display()
             );
         } else {
-            print_password("RackDesk admin account created", &password);
+            print_password("RackDesk admin account created", &creds.username, &password);
         }
     }
     if demo.is_some() {
@@ -194,6 +204,12 @@ async fn main() -> anyhow::Result<()> {
             data_dir: args.data_dir.clone(),
             files_root,
             max_upload_bytes: args.max_upload_bytes,
+            // The demo never runs a program of the machine.
+            services: if demo.is_some() || args.sample_services {
+                rd_services::Source::Sample
+            } else {
+                rd_services::Source::Systemd
+            },
             root_socket: args.root_socket.clone(),
             terminal: args.terminal,
             https: use_tls || args.behind_proxy,
@@ -308,10 +324,10 @@ fn stdout_is(_: u64, _: u64) -> Option<bool> {
 /// Printed once, to the terminal only. Never logged through tracing, and not
 /// printed at all when the output is kept in the journal, so the password
 /// doesn't end up in log files.
-fn print_password(title: &str, password: &rd_auth::InitialPassword) {
+fn print_password(title: &str, username: &str, password: &rd_auth::InitialPassword) {
     println!();
     println!("  {title}");
-    println!("  username: {}", rd_auth::ADMIN_USER);
+    println!("  username: {username}");
     println!("  password: {}", password.0);
     println!("  You'll be asked to change it at the next sign-in.");
     println!();

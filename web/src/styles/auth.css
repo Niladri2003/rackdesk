@@ -8,6 +8,15 @@
   padding: 24px;
   overflow: auto;
   user-select: text;
+  /* The same purple wall in every theme (authTheme in tokens.ts sets the
+     variables): a fine paper texture, then a soft light from the top. */
+  color: var(--text);
+  background-color: var(--wall);
+  background-image: radial-gradient(120% 90% at 50% 0%, oklch(1 0 0 / 0.05), transparent 70%), var(--paper);
+  background-size:
+    auto,
+    480px 480px;
+  background-blend-mode: normal, soft-light;
 }
 
 .auth-card {
@@ -16,7 +25,11 @@
   background: var(--win);
   border: 1px solid var(--edge);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow);
+  /* A close shadow and a wide one, so the card stands off the wall. */
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 12px 26px -8px rgb(0 0 0 / 0.6),
+    0 48px 96px -24px rgb(0 0 0 / 0.8);
   padding: 28px;
   display: flex;
   flex-direction: column;
@@ -86,4 +99,13 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* The 2 buttons under the code field of the two-step sign-in. */
+.auth-links {
+  display: flex;
+  gap: 8px;
+}
+.auth-links .btn {
+  flex: 1;
 }

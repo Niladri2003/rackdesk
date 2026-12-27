@@ -309,6 +309,11 @@ pub struct AppManifest {
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
+    /// The code of the second step: 6 digits from the authenticator app, or
+    /// a recovery code. Sent after the server answered `totp_required`.
+    #[serde(default)]
+    #[ts(optional)]
+    pub code: Option<String>,
 }
 
 /// Body of `POST /api/v1/session/password`.
@@ -319,13 +324,22 @@ pub struct ChangePasswordRequest {
     pub new_password: String,
 }
 
-// `Debug` is written by hand for the 2 types above, so a password can't reach
+/// Body of `POST /api/v1/session/username`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ChangeUsernameRequest {
+    pub username: String,
+    pub current_password: String,
+}
+
+// `Debug` is written by hand for the 3 types above, so a password can't reach
 // a log line through `{:?}`.
 impl std::fmt::Debug for LoginRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LoginRequest")
             .field("username", &self.username)
             .field("password", &"<hidden>")
+            .field("code", &self.code.as_ref().map(|_| "<hidden>"))
             .finish()
     }
 }
@@ -338,6 +352,89 @@ impl std::fmt::Debug for ChangePasswordRequest {
             .finish()
     }
 }
+
+impl std::fmt::Debug for ChangeUsernameRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChangeUsernameRequest")
+            .field("username", &self.username)
+            .field("current_password", &"<hidden>")
+            .finish()
+    }
+}
+
+/// Answer of `GET /api/v1/account/totp`: the state of the two-step sign-in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpStatus {
+    pub enabled: bool,
+    /// Recovery codes that were not used yet. 0 while it is off.
+    pub recovery_codes_left: u8,
+}
+
+/// Body of `POST /api/v1/account/totp/setup`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpSetupRequest {
+    pub current_password: String,
+}
+
+/// Answer of `POST /api/v1/account/totp/setup`. Nothing is saved yet.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpSetup {
+    /// The secret as base32 text, to type into an authenticator app.
+    pub secret: String,
+    /// The same secret as an `otpauth://` address, for the QR code.
+    pub uri: String,
+    /// The clock of the server, in Unix seconds. A code is refused when the
+    /// clock is more than 30 s off.
+    #[ts(type = "number")]
+    pub server_time: u64,
+}
+
+/// Body of `POST /api/v1/account/totp/enable`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpEnableRequest {
+    /// 6 digits from the authenticator app.
+    pub code: String,
+}
+
+/// Answer of `POST /api/v1/account/totp/enable`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpEnabled {
+    /// Shown once. Each code signs in once in place of a code of the app.
+    pub recovery_codes: Vec<String>,
+}
+
+/// Body of `DELETE /api/v1/account/totp`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TotpDisableRequest {
+    pub current_password: String,
+    /// 6 digits from the authenticator app, or a recovery code.
+    pub code: String,
+}
+
+// `Debug` is written by hand for the 5 types above that hold a password, a
+// code or the secret, so none of them can reach a log line through `{:?}`.
+macro_rules! hidden_debug {
+    ($($name:ident),*) => {$(
+        impl std::fmt::Debug for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(concat!(stringify!($name), " { <hidden> }"))
+            }
+        }
+    )*};
+}
+hidden_debug!(
+    TotpSetupRequest,
+    TotpSetup,
+    TotpEnableRequest,
+    TotpEnabled,
+    TotpDisableRequest
+);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -370,6 +467,219 @@ pub struct AuditEntry {
     pub target: String,
     /// "ok", or the error code of a refused or failed request.
     pub result: String,
+}
+
+// ---------- Services ----------
+
+/// The active state of a systemd unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ServiceState {
+    Failed,
+    Active,
+    Activating,
+    Deactivating,
+    Reloading,
+    Inactive,
+    /// A state this version does not know, such as "maintenance".
+    Other,
+}
+
+/// One service unit of systemd.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ServiceUnit {
+    /// The unit name, such as "nginx.service".
+    pub name: String,
+    pub description: String,
+    pub state: ServiceState,
+    /// The detailed state from systemd, such as "running", "exited" or "dead".
+    pub sub: String,
+    /// The state of the unit file, such as "enabled", "disabled" or "static".
+    /// Empty if systemd did not report one.
+    pub enabled: String,
+    /// True for a part of systemd or of the base system, such as
+    /// "systemd-journald.service". The UI lists these apart, folded. A
+    /// failed unit is never marked: it is always shown.
+    pub system: bool,
+}
+
+/// Answer of `GET /api/v1/services`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ServiceList {
+    /// Failed units first, then units that run, then the rest. Sorted by name
+    /// inside each group.
+    pub units: Vec<ServiceUnit>,
+    /// True when the units are samples, as in demo mode.
+    pub sample: bool,
+    /// True if this server can start and stop services: it runs the root
+    /// program.
+    pub can_act: bool,
+}
+
+/// What can be done to a service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ServiceAction {
+    Start,
+    Stop,
+    Restart,
+    /// Start the service when the server starts.
+    Enable,
+    /// Do not start the service when the server starts.
+    Disable,
+}
+
+/// Body of `POST /api/v1/services/action`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ServiceActionRequest {
+    /// The unit name, such as "nginx.service".
+    pub name: String,
+    pub action: ServiceAction,
+}
+
+/// Answer of `GET /api/v1/services/unit`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ServiceDetails {
+    pub unit: ServiceUnit,
+    /// The id of the main process. `None` if the service has none now.
+    pub main_pid: Option<u32>,
+    /// Memory used by all processes of the service, in bytes.
+    #[ts(type = "number | null")]
+    pub memory_bytes: Option<u64>,
+    /// When the service became active, in Unix seconds.
+    #[ts(type = "number | null")]
+    pub active_since: Option<i64>,
+    /// The path of the unit file on the server.
+    pub unit_file: Option<String>,
+    /// How the last run ended, such as "success" or "exit-code".
+    pub result: String,
+    /// How many times systemd restarted the service.
+    pub restarts: Option<u32>,
+}
+
+// ---------- Logs ----------
+
+/// The least severe level of the log lines that are wanted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LogLevel {
+    /// Errors and worse.
+    Error,
+    /// Warnings and worse.
+    Warning,
+    /// Everything but debug lines.
+    #[default]
+    Info,
+    /// Every line.
+    Debug,
+}
+
+/// Which lines of the system journal are wanted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct LogQuery {
+    /// Only lines of this systemd unit, such as "nginx.service", or "kernel"
+    /// for the lines of the kernel. `None`: every unit, and the kernel.
+    pub unit: Option<String>,
+    #[serde(default)]
+    pub level: LogLevel,
+    /// Only lines of the last this many seconds. `None`: no limit in time.
+    pub since_secs: Option<u32>,
+    /// At most this many of the newest lines are sent first.
+    pub lines: u16,
+    /// True to keep sending new lines as they are written.
+    pub follow: bool,
+    /// True to send the newest line first. A read that is stopped early
+    /// then holds the newest lines. Not used together with `follow`.
+    #[serde(default)]
+    pub newest_first: bool,
+}
+
+/// One line of the system journal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogLine {
+    /// When the line was written, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub time_ms: i64,
+    /// The unit that wrote it, such as "nginx.service". If the line has no
+    /// unit: the name of the program, or "kernel".
+    pub source: String,
+    /// The syslog level: 0 (emergency) to 7 (debug). 3 is an error, 4 a
+    /// warning, 6 the normal level.
+    pub level: u8,
+    pub message: String,
+    /// The fold key: lines of 1 source and 1 level that say the same thing
+    /// have the same key. It is a hash of the message without its
+    /// addresses, ids and numbers.
+    pub fold: String,
+}
+
+/// The errors and warnings of 1 part of the time range: 1 bar of the chart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogBucket {
+    /// The start of this part, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub start_ms: i64,
+    pub errors: u32,
+    pub warnings: u32,
+}
+
+/// The errors and warnings of 1 source in the time range.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogSourceSummary {
+    /// As `LogLine::source`.
+    pub source: String,
+    /// Lines of level 3 and of more severe levels.
+    pub errors: u32,
+    /// Lines of level 4.
+    pub warnings: u32,
+    /// The most frequent message, by fold key: the text of its first line.
+    pub top_message: String,
+    /// How many lines have the fold key of that message.
+    pub top_count: u32,
+    /// The time of the first and of the last of those lines, in Unix
+    /// milliseconds.
+    #[ts(type = "number")]
+    pub top_first_ms: i64,
+    #[ts(type = "number")]
+    pub top_last_ms: i64,
+    /// The time of the newest error or warning, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub last_ms: i64,
+}
+
+/// What went wrong in a time range: counts only, no log lines.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogSummary {
+    /// When the journal was read, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub read_at_ms: i64,
+    /// The time range that was asked for, in seconds.
+    pub since_secs: u32,
+    /// Set when the read stopped at its limit of lines or of time: the time
+    /// of the oldest line that was counted, in Unix milliseconds. Older
+    /// lines are not in the counts.
+    #[ts(type = "number | null")]
+    pub partial_since_ms: Option<i64>,
+    /// The length of 1 bucket, in seconds.
+    pub bucket_secs: u32,
+    /// Oldest first. The last one ends at `read_at_ms`.
+    pub buckets: Vec<LogBucket>,
+    /// Sources with at least 1 error or warning. Most errors first, then
+    /// most warnings.
+    pub sources: Vec<LogSourceSummary>,
 }
 
 /// Every error the API returns has this shape.
@@ -417,12 +727,29 @@ mod tests {
         let login = LoginRequest {
             username: "admin".into(),
             password: "secret-one".into(),
+            code: Some("secret-code".into()),
         };
         let change = ChangePasswordRequest {
             current_password: "secret-two".into(),
             new_password: "secret-three".into(),
         };
-        let text = format!("{login:?} {change:?}");
+        let rename = ChangeUsernameRequest {
+            username: "admin".into(),
+            current_password: "secret-four".into(),
+        };
+        let setup = TotpSetup {
+            secret: "secret-five".into(),
+            uri: "otpauth://totp/x?secret=secret-five".into(),
+            server_time: 0,
+        };
+        let enabled = TotpEnabled {
+            recovery_codes: vec!["secret-six".into()],
+        };
+        let disable = TotpDisableRequest {
+            current_password: "secret-seven".into(),
+            code: "secret-eight".into(),
+        };
+        let text = format!("{login:?} {change:?} {rename:?} {setup:?} {enabled:?} {disable:?}");
         assert!(text.contains("admin"));
         assert!(!text.contains("secret"));
     }
