@@ -4,7 +4,7 @@ Every release is listed here, newest first. A release note says what changed for
 
 Version numbers follow `MAJOR.MINOR.PATCH`. A change that needs an action from the admin is marked **Action needed**.
 
-## Unreleased
+## 0.1.0
 
 The first public release.
 

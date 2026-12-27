@@ -1131,7 +1131,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rackdesk-root"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1148,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "rackdeskd"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1235,7 +1235,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1244,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "rd-auth"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "getrandom 0.3.4",
@@ -1257,7 +1257,7 @@ dependencies = [
 
 [[package]]
 name = "rd-fs"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cap-std",
  "rd-api",
@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "rd-logs"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "rd-api",
  "rd-services",
@@ -1279,7 +1279,7 @@ dependencies = [
 
 [[package]]
 name = "rd-root-proto"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "rd-api",
  "serde",
@@ -1289,7 +1289,7 @@ dependencies = [
 
 [[package]]
 name = "rd-services"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "rd-api",
  "thiserror",
