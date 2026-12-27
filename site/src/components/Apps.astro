@@ -52,5 +52,23 @@
       <h3>Activity</h3>
       <p>A list of every change: who did it, from which address, when, and if it was refused.</p>
     </article>
+    <article class="card">
+      <div class="art a-log" aria-hidden="true">
+        <span class="bad"><i></i>backup.service<em>failed</em></span>
+        <span><i></i>nginx.service<em>running</em></span>
+        <span><i></i>postgresql.service<em>running</em></span>
+      </div>
+      <h3>Services</h3>
+      <p>The systemd services of the server, failed ones first. Start, stop, restart, enable and disable.</p>
+    </article>
+    <article class="card wide">
+      <div class="art a-log" aria-hidden="true">
+        <span class="bad"><i></i>nginx: upstream timed out<em>3 times</em></span>
+        <span class="bad"><i></i>backup: no space left on device<em>1 time</em></span>
+        <span><i></i>sshd: failed password for root<em>4 times</em></span>
+      </div>
+      <h3>Logs</h3>
+      <p>Opens on what went wrong: the errors and warnings of the last hour, day or week, by source. Lines that say the same thing are 1 row with a count. Follow a service live, and jump from a service to its logs.</p>
+    </article>
   </div>
 </section>

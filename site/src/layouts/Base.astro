@@ -21,8 +21,8 @@ const { title, description, preview = description, index = true } = Astro.props
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
     {!index && <meta name="robots" content="noindex" />}
-    <meta name="theme-color" content="#080917" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     {preview && <meta property="og:description" content={preview} />}

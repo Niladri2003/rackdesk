@@ -1,4 +1,4 @@
-/* The RackDesk landing page: dark, centred, with coloured light behind the
+/* The RackDesk landing page: light, centred, with coloured light behind the
    page, a start sequence from the install command to the desktop, and glass
    cards. */
 
@@ -135,7 +135,6 @@ ol {
 /* ---------- The server and the root program ---------- */
 
 .flow {
-  --bad: #ff7a85;
   display: grid;
   grid-template-columns: auto minmax(60px, 1fr) auto minmax(60px, 1fr) auto;
   align-items: center;
@@ -342,18 +341,19 @@ ol {
 /* ---------- The page ---------- */
 
 :root {
-  color-scheme: dark;
-  --ground: #080917;
-  --tile: #12142a;
-  --panel: #1a1d38;
-  --line: #2a2e52;
-  --text: #eef0ff;
-  --soft: #a3a8cc;
-  --dot: #abb9fe;
+  color-scheme: light;
+  --ground: #ffffff;
+  --tile: #f5f6fb;
+  --panel: #eceef7;
+  --line: #dcdfee;
+  --text: #0b0c12;
+  --soft: #555b73;
+  --dot: #3f4cc4;
   --ink: #5a66c7;
-  --led: #5edb81;
-  --term: #0e1020;
-  --plan: #f2b45a;
+  --led: #17924a;
+  --term: #f3f4fa;
+  --plan: #b4720b;
+  --bad: #cf3345;
   --page: 1140px;
   --gutter: clamp(16px, 4vw, 40px);
 }
@@ -380,7 +380,7 @@ a {
   height: 60vmax;
   border-radius: 50%;
   filter: blur(90px);
-  opacity: 0.5;
+  opacity: 0.08;
   animation: drift 26s ease-in-out infinite alternate;
 }
 .sky i:nth-child(1) {
@@ -401,7 +401,7 @@ a {
   width: 40vmax;
   height: 40vmax;
   background: #1f8f66;
-  opacity: 0.22;
+  opacity: 0.06;
   animation-duration: 38s;
 }
 @keyframes drift {
@@ -493,7 +493,7 @@ h1 {
   letter-spacing: -0.04em;
   text-wrap: balance;
   color: transparent;
-  background: linear-gradient(180deg, #fff 20%, var(--dot) 75%, #8f7bff);
+  background: linear-gradient(180deg, var(--text) 55%, var(--dot) 130%);
   background-clip: text;
   -webkit-background-clip: text;
 }
@@ -572,8 +572,8 @@ h1 {
   position: relative;
   z-index: 1;
   box-shadow:
-    0 -30px 120px -20px color-mix(in srgb, #7a5cff 70%, transparent),
-    0 60px 140px -40px color-mix(in srgb, var(--ink) 80%, transparent);
+    0 -30px 120px -20px color-mix(in srgb, #7a5cff 35%, transparent),
+    0 60px 140px -40px color-mix(in srgb, var(--ink) 45%, transparent);
 }
 /* The finished picture: the terminal stands back and shows above the browser. */
 .shell {
@@ -685,8 +685,8 @@ h1 {
    place and size match the prompt line of that screenshot. */
 .typed {
   position: absolute;
-  left: 55.67%;
-  top: 54.69%;
+  left: 30.13%;
+  top: 23.7%;
   display: none;
   padding-right: 1.4em;
   font-family: var(--font-mono);
@@ -773,8 +773,9 @@ h1 {
 .pointer svg {
   display: block;
   width: 100%;
+  /* The pointer moves over the screenshots, which are dark. */
   fill: #fff;
-  stroke: var(--ground);
+  stroke: #0b0c12;
   stroke-width: 1.4;
   stroke-linejoin: round;
   filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5));
@@ -858,7 +859,7 @@ h1 {
   letter-spacing: -0.035em;
   white-space: nowrap;
   color: transparent;
-  background: linear-gradient(120deg, #fff, var(--dot) 60%, var(--led));
+  background: linear-gradient(120deg, var(--text), var(--dot) 85%);
   background-clip: text;
   -webkit-background-clip: text;
 }
@@ -1156,10 +1157,10 @@ kbd {
   background: var(--led);
 }
 .a-log .bad i {
-  background: #ff7a85;
+  background: var(--bad);
 }
 .a-log .bad em {
-  color: #ff7a85;
+  color: var(--bad);
 }
 
 /* Security: the diagram on the left, the list of controls on the right. */

@@ -8,8 +8,8 @@ import { INSTALL_COMMAND } from '../site.ts'
 
 // In the order in which the sequence shows them. The last one in LAST is
 // also the picture that shows without the script.
-const NAMES = ['signin', 'desk', 'files-0', 'files-1', 'files-2', 'term-0', 'term-1', 'search-0', 'search-1']
-const LAST = 'term-1'
+const NAMES = ['signin', 'code-0', 'code-1', 'desk', 'files-0', 'files-1', 'files-2', 'term-0', 'term-1', 'services-0', 'services-1', 'logs-0', 'logs-1', 'search-0', 'search-1']
+const LAST = 'logs-1'
 const WIDTHS = [1200, 2160]
 // The picture is at most 1140 px wide on the page.
 const SIZES = '(min-width: 1220px) 1140px, 100vw'
@@ -37,7 +37,8 @@ const last = frames[LAST]
 
   <!-- The start sequence. A drawn pointer clicks Copy, the command is
        pasted in the terminal, the output prints, the browser opens,
-       and the pointer signs in and opens Files, the Terminal and search. Without the script, with reduced motion and on a
+       and the pointer signs in with a 6-digit code and opens Files, the
+       Terminal, Services, Logs and search. Without the script, with reduced motion and on a
        small screen, the finished picture shows. -->
   <span class="pointer" id="pointer" aria-hidden="true">
     <svg viewBox="0 0 24 24"><path d="M5 3l14 8.2-6.1 1.5 3.6 6.5-2.7 1.5-3.6-6.5L5 18.6z" /></svg>
@@ -64,7 +65,7 @@ const last = frames[LAST]
       <div class="view">
         <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="bar-url">http://127.0.0.1:7171</span></div>
         <div class="view-body" id="view" data-frames={JSON.stringify(frames)} data-sizes={SIZES}>
-          <img class="shot" src={last.src} srcset={last.srcset} sizes={SIZES} width={last.width} height={last.height} decoding="async" alt="RackDesk in a browser. A Files window shows the folder /etc/nginx. A Terminal window shows a command and its output." />
+          <img class="shot" src={last.src} srcset={last.srcset} sizes={SIZES} width={last.width} height={last.height} decoding="async" alt="RackDesk in a browser. A Logs window shows the errors of a failed backup service, with equal lines as 1 row with a count. A Files window is behind it." />
           <span class="typed" id="typed" aria-hidden="true"></span>
         </div>
       </div>

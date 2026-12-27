@@ -113,8 +113,9 @@ if (stage && !still) {
 // ---------- The start sequence ----------
 // A drawn pointer clicks Copy. The command is pasted in the terminal and its
 // output prints. The pointer clicks the printed address and the browser
-// opens. There the pointer signs in, opens Files and 2 folders, opens the
-// Terminal, where a command is typed, and opens search.
+// opens. There the pointer signs in with a 6-digit code, opens Files and 2
+// folders, opens the Terminal, where a command is typed, opens Services and
+// Logs, and opens search.
 //
 // The browser shows screenshots of RackDesk. The pointer is a picture: a
 // click changes the screenshot. It does not use the clipboard of the visitor.
@@ -129,12 +130,21 @@ const view = document.getElementById('view')
 // Where the pointer clicks in a screenshot, as parts of its width and height.
 const SPOT = {
   signIn: [0.5, 0.665],
+  code: [0.5, 0.639],
   search: [0.022, 0.04],
   files: [0.022, 0.109],
   terminal: [0.022, 0.165],
-  firstRow: [0.351, 0.194],
+  services: [0.022, 0.222],
+  logs: [0.022, 0.279],
+  // The row "etc" in the top folder, and the row "nginx" in /etc.
+  etc: [0.561, 0.322],
+  nginx: [0.563, 0.832],
+  // The row of nginx.service in Services.
+  unit: [0.248, 0.472],
+  // The link to backup.service in the overview of Logs.
+  source: [0.356, 0.604],
 }
-const COMMAND = 'ls etc/nginx'
+const COMMAND = 'ls /etc/nginx'
 
 if (hero && stage && pointer && view && !still && wide.matches) {
   const copy = hero.querySelector('.copy')
@@ -277,8 +287,13 @@ if (hero && stage && pointer && view && !still && wide.matches) {
     }
     await wait(1200, mine)
 
-    // Sign in.
+    // Sign in: the password, then the 6-digit code of the second step.
     await click(SPOT.signIn, mine)
+    await show('code-0', mine)
+    await wait(900, mine)
+    await show('code-1', mine)
+    await wait(500, mine)
+    await click(SPOT.code, mine)
     await show('desk', mine)
     await wait(500, mine)
 
@@ -286,12 +301,10 @@ if (hero && stage && pointer && view && !still && wide.matches) {
     await click(SPOT.files, mine)
     await show('files-0', mine)
     await wait(350, mine)
-    await click(SPOT.firstRow, mine, 2)
+    await click(SPOT.etc, mine, 2)
     await show('files-1', mine)
-    await wait(500, mine)
-    await press(mine)
-    await wait(110, mine)
-    await press(mine)
+    await wait(350, mine)
+    await click(SPOT.nginx, mine, 2)
     await show('files-2', mine)
     await wait(700, mine)
 
@@ -308,6 +321,22 @@ if (hero && stage && pointer && view && !still && wide.matches) {
     await show('term-1', mine)
     typed.classList.remove('on')
     await wait(900, mine)
+
+    // Services: open it, then the details of nginx.
+    await click(SPOT.services, mine)
+    await show('services-0', mine)
+    await wait(500, mine)
+    await click(SPOT.unit, mine)
+    await show('services-1', mine)
+    await wait(1300, mine)
+
+    // Logs: the overview of problems, then the lines of the failed service.
+    await click(SPOT.logs, mine)
+    await show('logs-0', mine)
+    await wait(1100, mine)
+    await click(SPOT.source, mine)
+    await show('logs-1', mine)
+    await wait(1300, mine)
 
     // Search.
     await click(SPOT.search, mine)
